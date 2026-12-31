@@ -20,6 +20,7 @@ RUN apk add --no-cache \
     ca-certificates \
     curl \
     ffmpeg \
+    nodejs \
     python3 \
     tzdata && \
     curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && \

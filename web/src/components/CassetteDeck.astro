@@ -11,13 +11,19 @@
     <div class="jcard-header">
       <div class="jcard-brand">
         <span class="status-led" id="deck-led" aria-hidden="true"></span>
-        <span class="mono">SIDE A · HI-RES</span>
+        <span class="mono">C-90 · HIGH BIAS</span>
       </div>
       <div class="platform-tags" id="platform-pills">
         <span class="ptag" data-platform="youtube">YouTube</span>
         <span class="ptag" data-platform="tiktok">TikTok</span>
         <span class="ptag" data-platform="instagram">Instagram</span>
       </div>
+    </div>
+
+    <div class="jcard-stripes" aria-hidden="true">
+      <span class="stripe s1"></span>
+      <span class="stripe s2"></span>
+      <span class="stripe s3"></span>
     </div>
 
     <div class="jcard-title-row">
@@ -27,22 +33,31 @@
   </div>
 
   <div class="tape-window">
-    <div class="reel" aria-hidden="true">
-      <div class="reel-spokes">
-        <span></span><span></span><span></span>
+    <div class="reel-housing">
+      <div class="tape-mass left" id="tape-mass-left" aria-hidden="true"></div>
+      <div class="reel" aria-hidden="true">
+        <div class="reel-spokes">
+          <span></span><span></span><span></span>
+        </div>
       </div>
     </div>
 
     <div class="window-center">
+      <div class="magnetic-ribbon" aria-hidden="true">
+        <div class="ribbon-line"></div>
+      </div>
       <div class="tape-spool-track" aria-hidden="true">
         <div class="tape-spool-fill" id="deck-progress-fill"></div>
       </div>
       <div class="tape-sub mono" id="tape-sub">LISTO · ESPERANDO ENLACE</div>
     </div>
 
-    <div class="reel" aria-hidden="true">
-      <div class="reel-spokes">
-        <span></span><span></span><span></span>
+    <div class="reel-housing">
+      <div class="tape-mass right" id="tape-mass-right" aria-hidden="true"></div>
+      <div class="reel" aria-hidden="true">
+        <div class="reel-spokes">
+          <span></span><span></span><span></span>
+        </div>
       </div>
     </div>
   </div>
@@ -107,7 +122,7 @@
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
-    margin-bottom: 10px;
+    margin-bottom: 9px;
   }
 
   .jcard-brand {
@@ -164,6 +179,22 @@
     border-color: var(--ink);
   }
 
+  .jcard-stripes {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-bottom: 10px;
+  }
+
+  .stripe {
+    display: block;
+    height: 2px;
+    border-radius: 1px;
+  }
+  .stripe.s1 { background: var(--accent); }
+  .stripe.s2 { background: #e89b1a; opacity: 0.75; }
+  .stripe.s3 { background: var(--ink); opacity: 0.16; }
+
   .jcard-title-row {
     display: flex;
     justify-content: space-between;
@@ -200,9 +231,35 @@
     margin-bottom: 12px;
   }
 
+  .reel-housing {
+    position: relative;
+    width: 54px;
+    height: 54px;
+    display: grid;
+    place-items: center;
+  }
+
+  .tape-mass {
+    position: absolute;
+    inset: 2px;
+    border-radius: 50%;
+    background: rgba(22, 22, 20, 0.12);
+    transition: transform 250ms var(--ease-out);
+  }
+
+  .tape-mass.left {
+    transform: scale(1);
+  }
+
+  .tape-mass.right {
+    transform: scale(0.76);
+  }
+
   .reel {
-    width: 48px;
-    height: 48px;
+    position: relative;
+    z-index: 1;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     background: var(--surface);
     border: 2px solid var(--ink);
@@ -212,8 +269,8 @@
   }
 
   .reel-spokes {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     border: 1.5px solid var(--accent);
     position: relative;
@@ -224,7 +281,7 @@
   .reel-spokes span {
     position: absolute;
     width: 2.5px;
-    height: 7px;
+    height: 6px;
     background: var(--ink);
     border-radius: 1px;
   }
@@ -245,8 +302,27 @@
   .window-center {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
     min-width: 0;
+  }
+
+  .magnetic-ribbon {
+    display: flex;
+    align-items: center;
+    height: 4px;
+  }
+
+  .ribbon-line {
+    width: 100%;
+    height: 1.5px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--ink-muted) 0px,
+      var(--ink-muted) 6px,
+      transparent 6px,
+      transparent 10px
+    );
+    opacity: 0.35;
   }
 
   .tape-spool-track {
@@ -304,12 +380,16 @@
   }
 
   @media (max-width: 520px) {
+    .reel-housing {
+      width: 44px;
+      height: 44px;
+    }
     .reel {
-      width: 40px;
-      height: 40px;
+      width: 36px;
+      height: 36px;
     }
     .tape-window {
-      gap: 12px;
+      gap: 10px;
       padding: 10px 12px;
     }
   }
