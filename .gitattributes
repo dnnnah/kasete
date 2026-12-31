@@ -1,0 +1,4 @@
+*.go linguist-detectable=true
+*.astro linguist-detectable=true
+*.ts linguist-detectable=true
+web/bun.lock linguist-generated=true
