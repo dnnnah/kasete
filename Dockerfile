@@ -7,7 +7,7 @@ COPY web/ ./
 RUN npm run build
 
 # Stage 2: Build Go backend
-FROM golang:1.23-alpine AS api-builder
+FROM golang:1.27-alpine AS api-builder
 WORKDIR /app/api
 COPY api/go.mod api/go.sum* ./
 RUN go mod download
