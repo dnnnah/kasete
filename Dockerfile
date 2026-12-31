@@ -7,7 +7,7 @@ COPY web/ ./
 RUN ASTRO_TELEMETRY_DISABLED=1 bun run build
 
 # Stage 2: Build Go backend
-FROM golang:1.23-alpine AS api-builder
+FROM golang:1.27-alpine AS api-builder
 WORKDIR /app/api
 COPY api/go.mod api/go.sum* ./
 RUN go mod download
@@ -15,7 +15,7 @@ COPY api/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /kasete-server ./cmd/server
 
 # Stage 3: Minimal runtime with ffmpeg + yt-dlp
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache \
     ca-certificates \
     curl \
