@@ -30,9 +30,6 @@ import CassetteDeck from "../components/CassetteDeck.astro";
         <button type="button" class="btn-icon" id="clear-input-btn" title="Limpiar enlace" hidden>
           ×
         </button>
-        <button type="button" class="btn-paste" id="paste-btn">
-          Pegar
-        </button>
       </div>
       <button type="submit" class="btn-submit" id="analyze-btn">
         Analizar
@@ -151,7 +148,6 @@ import CassetteDeck from "../components/CassetteDeck.astro";
   const form = document.getElementById("analyze-form") as HTMLFormElement;
   const urlInput = document.getElementById("url-input") as HTMLInputElement;
   const clearInputBtn = document.getElementById("clear-input-btn") as HTMLButtonElement;
-  const pasteBtn = document.getElementById("paste-btn") as HTMLButtonElement;
   const analyzeBtn = document.getElementById("analyze-btn") as HTMLButtonElement;
   const errorBanner = document.getElementById("error-banner") as HTMLElement;
 
@@ -376,19 +372,6 @@ import CassetteDeck from "../components/CassetteDeck.astro";
     clearInputBtn.hidden = true;
     highlightPlatform(null);
     urlInput.focus();
-  });
-
-  pasteBtn.addEventListener("click", async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        urlInput.value = text.trim();
-        clearInputBtn.hidden = false;
-        highlightPlatform(detectPlatformFromInput(urlInput.value));
-      }
-    } catch {
-      urlInput.focus();
-    }
   });
 
   clearHistoryBtn.addEventListener("click", () => {
@@ -634,23 +617,6 @@ import CassetteDeck from "../components/CassetteDeck.astro";
     color: var(--ink);
   }
 
-  .btn-paste {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    color: var(--ink);
-    border-radius: 8px;
-    padding: 6px 11px;
-    font-size: 0.82rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: transform 140ms var(--ease-out), background-color 140ms ease;
-  }
-
-  .btn-paste:hover {
-    background: var(--surface-subtle);
-  }
-
-  .btn-paste:active,
   .btn-submit:active,
   .btn-download:active {
     transform: scale(0.97);
