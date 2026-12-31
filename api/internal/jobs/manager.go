@@ -373,6 +373,8 @@ func buildYTDLPArgs(mediaURL string, preset media.PresetID, jobDir, cookiesPath 
 		"--no-warnings",
 		"--newline",
 		"--restrict-filenames",
+		"--concurrent-fragments", "4",
+		"--http-chunk-size", "10M",
 		"--retries", "3",
 		"--fragment-retries", "3",
 		"--progress-template", "download:kasete:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
