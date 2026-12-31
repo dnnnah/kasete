@@ -11,8 +11,8 @@ import CassetteDeck from "../components/CassetteDeck.astro";
         <h1>kasete</h1>
       </div>
       <p class="tagline">
-        Descarga video y audio de <strong>YouTube</strong>, <strong>TikTok</strong> e{" "}
-        <strong>Instagram</strong> en máxima calidad.
+        Descarga video y audio de <strong>YouTube</strong>, <strong>TikTok</strong>,{" "}
+        <strong>Instagram</strong> y <strong>X</strong> en máxima calidad.
       </p>
     </header>
 
@@ -23,7 +23,7 @@ import CassetteDeck from "../components/CassetteDeck.astro";
         <input
           id="url-input"
           type="url"
-          placeholder="Pega un enlace de YouTube, TikTok o Instagram..."
+          placeholder="Pega un enlace de YouTube, TikTok, Instagram o X..."
           autocomplete="off"
           required
         />
@@ -105,7 +105,7 @@ import CassetteDeck from "../components/CassetteDeck.astro";
 
   interface MediaInfo {
     url: string;
-    platform: "youtube" | "tiktok" | "instagram";
+    platform: "youtube" | "tiktok" | "instagram" | "x";
     title: string;
     author: string;
     duration: number;
@@ -177,6 +177,14 @@ import CassetteDeck from "../components/CassetteDeck.astro";
     if (value.includes("youtube.com") || value.includes("youtu.be")) return "youtube";
     if (value.includes("tiktok.com")) return "tiktok";
     if (value.includes("instagram.com") || value.includes("ddinstagram.com")) return "instagram";
+    if (
+      value.includes("x.com/") ||
+      value.includes("twitter.com/") ||
+      value.includes("fxtwitter.com/") ||
+      value.includes("vxtwitter.com/")
+    ) {
+      return "x";
+    }
     return null;
   }
 

@@ -1,12 +1,12 @@
 # kasete
 
-> Descargador web de video y audio para **YouTube**, **TikTok** e **Instagram**, impulsado por **Go**, **Astro**, **Bun**, **`yt-dlp`** y **`ffmpeg`**.
+> Descargador web de video y audio para **YouTube**, **TikTok**, **Instagram** y **X**, impulsado por **Go**, **Astro**, **Bun**, **`yt-dlp`** y **`ffmpeg`**.
 
 ![Vista previa de kasete](docs/preview.png)
 
 ## Características
 
-- **Multi-plataforma:** Soporte para enlaces de YouTube (`youtube.com`, `youtu.be`, `music.youtube.com`), TikTok (`tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`) e Instagram (`instagram.com`).
+- **Multi-plataforma:** Soporte para enlaces de YouTube (`youtube.com`, `youtu.be`, `music.youtube.com`), TikTok (`tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`), Instagram (`instagram.com`) y X (`x.com`, `twitter.com`).
 - **Calidad máxima por defecto:** Preselecciona automáticamente la mejor calidad disponible (`MP4`), con pestañas separadas para **Video** (`Máxima`, `1080p`, `720p`, `480p`), **Audio** (`MP3 320/192 kbps`, `M4A`) y **Extra** (`Portada`).
 - **Descargas rápidas y estables:** Detección automática de runtime JS (`deno` o `node`) para evitar bloqueos `403` en YouTube, `--concurrent-fragments 4` y `--http-chunk-size 10M`.
 - **Progreso en tiempo real:** Streaming de estado, porcentaje, velocidad y ETA mediante **Server-Sent Events (SSE)**.

@@ -13,11 +13,12 @@ const (
 	PlatformYouTube   Platform = "youtube"
 	PlatformTikTok    Platform = "tiktok"
 	PlatformInstagram Platform = "instagram"
+	PlatformX         Platform = "x"
 )
 
 var (
 	ErrInvalidURL          = errors.New("URL inválida")
-	ErrUnsupportedPlatform = errors.New("solo se admiten enlaces de YouTube, TikTok e Instagram")
+	ErrUnsupportedPlatform = errors.New("solo se admiten enlaces de YouTube, TikTok, Instagram y X")
 )
 
 var allowedHosts = map[string]Platform{
@@ -35,6 +36,14 @@ var allowedHosts = map[string]Platform{
 	"www.instagram.com": PlatformInstagram,
 	"m.instagram.com":   PlatformInstagram,
 	"ddinstagram.com":   PlatformInstagram,
+	"x.com":             PlatformX,
+	"www.x.com":         PlatformX,
+	"mobile.x.com":      PlatformX,
+	"twitter.com":       PlatformX,
+	"www.twitter.com":   PlatformX,
+	"mobile.twitter.com": PlatformX,
+	"fxtwitter.com":     PlatformX,
+	"vxtwitter.com":     PlatformX,
 }
 
 // ValidateMediaURL checks that rawURL is an HTTP(S) URL for a supported platform

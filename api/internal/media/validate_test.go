@@ -30,6 +30,16 @@ func TestValidateMediaURL(t *testing.T) {
 			wantPlatform: PlatformInstagram,
 		},
 		{
+			name:         "x status",
+			input:        "https://x.com/user/status/1234567890",
+			wantPlatform: PlatformX,
+		},
+		{
+			name:         "twitter status",
+			input:        "https://twitter.com/user/status/1234567890",
+			wantPlatform: PlatformX,
+		},
+		{
 			name:    "unsupported host",
 			input:   "https://example.com/video.mp4",
 			wantErr: ErrUnsupportedPlatform,
