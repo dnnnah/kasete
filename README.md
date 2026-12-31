@@ -54,29 +54,28 @@ La aplicación quedará disponible en `http://localhost:8080`.
 
 ### Requisitos
 - **Go** `1.23+`
-- **Node.js** `20+` y `npm`
+- **Bun** `1.1+`
 - **`yt-dlp`** y **`ffmpeg`** disponibles en tu `PATH`
 
-### 1. Levantar el backend en Go
+### Un solo comando desde la raíz
 
 ```bash
-cd api
-go run ./cmd/server
+bun run dev
 ```
 
-Escucha por defecto en `http://localhost:8080`.
+Levanta el backend en Go (`http://localhost:8080`) y el frontend en Astro (`http://localhost:4321`) al mismo tiempo.
 
-### 2. Levantar el frontend en Astro
-
-En otra terminal:
+### O en terminales separadas
 
 ```bash
-cd web
-npm install
-npm run dev
+# Terminal 1 (Backend Go)
+cd api && go run ./cmd/server
+
+# Terminal 2 (Frontend Astro)
+cd web && bun install && bun run dev
 ```
 
-Abre `http://localhost:4321` (Astro hace proxy automático de `/api/*` hacia `:8080`).
+Abre `http://localhost:4321` en tu navegador (Astro hace proxy automático de `/api/*` hacia `:8080`).
 
 ---
 

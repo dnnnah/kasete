@@ -1,10 +1,10 @@
 # Stage 1: Build Astro frontend
-FROM node:22-alpine AS web-builder
+FROM oven/bun:1-alpine AS web-builder
 WORKDIR /app/web
-COPY web/package*.json ./
-RUN npm ci
+COPY web/package.json web/bun.lock* ./
+RUN bun install --frozen-lockfile
 COPY web/ ./
-RUN npm run build
+RUN ASTRO_TELEMETRY_DISABLED=1 bun run build
 
 # Stage 2: Build Go backend
 FROM golang:1.23-alpine AS api-builder
