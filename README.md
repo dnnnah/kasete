@@ -1,34 +1,126 @@
 # kasete
 
-> Descargador web creativo de video y audio para **YouTube**, **TikTok** e **Instagram**, impulsado por **Go**, **Astro**, **`yt-dlp`** y **`ffmpeg`**.
+> Descargador web de video y audio para **YouTube**, **TikTok** e **Instagram**, impulsado por **Go**, **Astro**, **Bun**, **`yt-dlp`** y **`ffmpeg`**.
 
 ## Características
 
-- **Multi-plataforma:** YouTube, TikTok e Instagram (videos, Reels, Shorts y audio).
-- **Calidad máxima por defecto:** Preselecciona la mejor calidad disponible, con opciones para elegir resolución de video (`MP4`) o formato de audio (`MP3`, `M4A`).
-- **Progreso en tiempo real:** Streaming de estado y porcentaje mediante Server-Sent Events (SSE).
-- **Diseño creativo:** Interfaz inspirada en un reproductor de casete con carretes animados, vista previa de metadatos e historial local.
-- **Listo para producción:** Contenedorizado con Docker y automatizado con GitHub Actions + Dependabot.
+- **Multi-plataforma:** Soporte para enlaces de YouTube (`youtube.com`, `youtu.be`, `music.youtube.com`), TikTok (`tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`) e Instagram (`instagram.com`).
+- **Calidad máxima por defecto:** Preselecciona automáticamente la mejor calidad disponible (`MP4`), con pestañas separadas para **Video** (`Máxima`, `1080p`, `720p`, `480p`), **Audio** (`MP3 320/192 kbps`, `M4A`) y **Extra** (`Portada`).
+- **Descargas rápidas y estables:** Detección automática de runtime JS (`deno` o `node`) para evitar bloqueos `403` en YouTube, `--concurrent-fragments 4` y `--http-chunk-size 10M`.
+- **Progreso en tiempo real:** Streaming de estado, porcentaje, velocidad y ETA mediante **Server-Sent Events (SSE)**.
+- **Estética de deck en modo claro:** Interfaz en Astro con carretes animados, transferencia visual de cinta, historial local con miniaturas (`localStorage`) y transiciones compositor-only (`transform` / `opacity`).
+- **Contenedorizado y automatizado:** `Dockerfile` multi-stage con Bun + Go + Alpine (`ffmpeg`, `yt-dlp`, `nodejs`), `docker-compose.yml`, CI en GitHub Actions, Dependabot y Releases automáticos por tags (`v*.*.*`).
+
+---
 
 ## Arquitectura
 
 ```text
 kasete/
-├── api/          # Backend en Go (API REST, SSE, cola de jobs, yt-dlp + ffmpeg)
-├── web/          # Frontend en Astro (UI animada estilo casete)
-├── .github/      # Workflows de CI/CD y Dependabot
+├── package.json                  # Scripts raíz con Bun (dev, build, test)
+├── api/                          # Backend en Go
+│   ├── cmd/server/main.go        # Entrypoint HTTP + shutdown elegante
+│   └── internal/
+│       ├── config/               # Configuración por variables de entorno
+│       ├── httpapi/              # Rutas REST, SSE, CORS y estáticos
+│       ├── jobs/                 # Cola concurrente, progreso SSE y limpieza
+│       └── media/                # Validación de URLs, JS runtime y yt-dlp
+├── web/                          # Frontend en Astro + Bun
+│   ├── src/
+│   │   ├── components/CassetteDeck.astro
+│   │   ├── layouts/Layout.astro
+│   │   └── pages/index.astro
+│   └── tests/                    # Verificación E2E ligera del build UI
+├── .github/
+│   ├── dependabot.yml            # Bots de actualización semanal
+│   └── workflows/
+│       ├── ci.yml                # Tests Go + build Astro + Docker build
+│       └── release.yml           # GitHub Releases automáticos en tags v*
 ├── Dockerfile
 └── docker-compose.yml
 ```
 
-## Requisitos locales
+---
 
-- **Go** `1.22+`
-- **Node.js** `20+` y `npm`
-- **yt-dlp** y **ffmpeg**
+## Ejecución rápida con Docker
 
-*(O simplemente **Docker** + **Docker Compose**).*
+```bash
+cp .env.example .env
+docker compose up --build
+```
 
-## Inicio rápido
+La aplicación quedará disponible en `http://localhost:8080`.
 
-> En construcción — siguiendo el plan de implementación por Pull Requests.
+---
+
+## Desarrollo local
+
+### Requisitos
+- **Go** `1.23+`
+- **Bun** `1.1+`
+- **`yt-dlp`**, **`ffmpeg`** y **`deno`** (o `node`) disponibles en tu `PATH`
+
+### Un solo comando desde la raíz
+
+```bash
+bun run dev
+```
+
+Levanta el backend en Go (`http://127.0.0.1:8080`) y el frontend en Astro (`http://localhost:4321`) al mismo tiempo.
+
+### O en terminales separadas
+
+```bash
+# Terminal 1 (Backend Go)
+cd api && go run ./cmd/server
+
+# Terminal 2 (Frontend Astro)
+cd web && bun install && bun run dev
+```
+
+---
+
+## Pruebas y Benchmarks
+
+```bash
+# Tests unitarios + E2E en Go (con detector de race conditions)
+bun run test
+
+# Benchmarks de rendimiento en Go
+cd api && go test -bench=. -benchmem ./...
+
+# Build y smoke test de la UI en Astro
+cd web && bun run build && bun test
+```
+
+---
+
+## Variables de entorno
+
+| Variable | Por defecto | Descripción |
+| :--- | :--- | :--- |
+| `PORT` | `8080` | Puerto HTTP del servidor Go |
+| `TEMP_DIR` | `/tmp/kasete` | Directorio temporal para descargas |
+| `STATIC_DIR` | *(vacío)* | Ruta a `web/dist` para servir el frontend desde Go |
+| `MAX_CONCURRENT_JOBS` | `3` | Máximo de descargas simultáneas |
+| `JOB_TTL_MINUTES` | `20` | Tiempo antes de limpiar archivos temporales |
+| `ALLOWED_ORIGINS` | `http://localhost:4321,http://localhost:8080` | Orígenes permitidos para CORS |
+| `YTDLP_COOKIES_PATH` | *(vacío)* | Ruta opcional a `cookies.txt` para `yt-dlp` |
+
+---
+
+## Endpoints de la API
+
+- `GET /api/health` — Estado del servicio y disponibilidad de `yt-dlp` / `ffmpeg`.
+- `POST /api/info` — Recibe `{"url": "..."}` y devuelve metadatos y opciones disponibles.
+- `POST /api/download` — Recibe `{"url": "...", "preset": "best"}` y crea un job.
+- `GET /api/progress/{id}` — Stream SSE con progreso en tiempo real.
+- `GET /api/file/{id}` — Descarga el archivo final generado.
+
+---
+
+## Flujo de PRs y Releases
+
+1. Trabaja cada cambio en una rama (`chore/...`, `feat/...`, `docs/...`) y abre Pull Requests en orden hacia `main`.
+2. El bot de CI (`.github/workflows/ci.yml`) valida `go vet`, `go test -race`, `bun run build` y el build de Docker.
+3. Para publicar una nueva versión, etiqueta `main` con Versionado Semántico (`git tag v0.1.0 && git push origin v0.1.0`): `.github/workflows/release.yml` generará el GitHub Release automáticamente.

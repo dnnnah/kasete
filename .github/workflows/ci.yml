@@ -50,19 +50,17 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v7
+      - uses: oven-sh/setup-bun@v2
         if: steps.check_web.outputs.exists == 'true'
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          bun-version: latest
 
       - name: Install and build Astro
         if: steps.check_web.outputs.exists == 'true'
         working-directory: web
         run: |
-          npm ci
-          npm run build
+          bun install --frozen-lockfile
+          ASTRO_TELEMETRY_DISABLED=1 bun run build
 
   docker-build:
     name: Docker Build

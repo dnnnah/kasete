@@ -1,0 +1,396 @@
+---
+---
+
+<section class="tape-shell" id="cassette-deck" data-state="idle">
+  <div class="tape-screw tl" aria-hidden="true"></div>
+  <div class="tape-screw tr" aria-hidden="true"></div>
+  <div class="tape-screw bl" aria-hidden="true"></div>
+  <div class="tape-screw br" aria-hidden="true"></div>
+
+  <div class="tape-jcard">
+    <div class="jcard-header">
+      <div class="jcard-brand">
+        <span class="status-led" id="deck-led" aria-hidden="true"></span>
+        <span class="mono">C-90 · HIGH BIAS</span>
+      </div>
+      <div class="platform-tags" id="platform-pills">
+        <span class="ptag" data-platform="youtube">YouTube</span>
+        <span class="ptag" data-platform="tiktok">TikTok</span>
+        <span class="ptag" data-platform="instagram">Instagram</span>
+      </div>
+    </div>
+
+    <div class="jcard-stripes" aria-hidden="true">
+      <span class="stripe s1"></span>
+      <span class="stripe s2"></span>
+      <span class="stripe s3"></span>
+    </div>
+
+    <div class="jcard-title-row">
+      <div class="tape-title" id="tape-title">Pega un enlace para cargar la cinta</div>
+      <div class="tape-counter mono" id="tape-counter">000%</div>
+    </div>
+  </div>
+
+  <div class="tape-window">
+    <div class="reel-housing">
+      <div class="tape-mass left" id="tape-mass-left" aria-hidden="true"></div>
+      <div class="reel" aria-hidden="true">
+        <div class="reel-spokes">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="window-center">
+      <div class="magnetic-ribbon" aria-hidden="true">
+        <div class="ribbon-line"></div>
+      </div>
+      <div class="tape-spool-track" aria-hidden="true">
+        <div class="tape-spool-fill" id="deck-progress-fill"></div>
+      </div>
+      <div class="tape-sub mono" id="tape-sub">LISTO · ESPERANDO ENLACE</div>
+    </div>
+
+    <div class="reel-housing">
+      <div class="tape-mass right" id="tape-mass-right" aria-hidden="true"></div>
+      <div class="reel" aria-hidden="true">
+        <div class="reel-spokes">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tape-footer mono">
+    <span id="deck-status-text">MP4 · MP3 · M4A</span>
+    <span id="deck-metrics"></span>
+  </div>
+</section>
+
+<style>
+  .tape-shell {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 20px 22px 16px;
+    box-shadow:
+      0 1px 2px rgba(22, 22, 20, 0.04),
+      0 12px 32px rgba(22, 22, 20, 0.05);
+    transition: border-color 200ms var(--ease-out);
+  }
+
+  .tape-shell[data-state="fetching"],
+  .tape-shell[data-state="downloading"],
+  .tape-shell[data-state="processing"] {
+    border-color: var(--accent);
+  }
+
+  .tape-shell[data-state="ready"] {
+    border-color: var(--ok);
+  }
+
+  .tape-shell[data-state="error"] {
+    border-color: var(--danger);
+  }
+
+  .tape-screw {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-subtle);
+  }
+  .tape-screw.tl { top: 9px; left: 9px; }
+  .tape-screw.tr { top: 9px; right: 9px; }
+  .tape-screw.bl { bottom: 9px; left: 9px; }
+  .tape-screw.br { bottom: 9px; right: 9px; }
+
+  .tape-jcard {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+
+  .jcard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 9px;
+  }
+
+  .jcard-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    color: var(--ink-muted);
+  }
+
+  .status-led {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ink-faint);
+    transition: background-color 180ms ease;
+  }
+
+  .tape-shell[data-state="fetching"] .status-led,
+  .tape-shell[data-state="downloading"] .status-led,
+  .tape-shell[data-state="processing"] .status-led {
+    background: var(--accent);
+    animation: led-blink 1.1s var(--ease-in-out) infinite;
+  }
+
+  .tape-shell[data-state="ready"] .status-led {
+    background: var(--ok);
+  }
+
+  .tape-shell[data-state="error"] .status-led {
+    background: var(--danger);
+  }
+
+  .platform-tags {
+    display: flex;
+    gap: 4px;
+  }
+
+  .ptag {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    color: var(--ink-muted);
+    background: var(--surface);
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+
+  .ptag.active {
+    background: var(--ink);
+    color: var(--surface);
+    border-color: var(--ink);
+  }
+
+  .jcard-stripes {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-bottom: 10px;
+  }
+
+  .stripe {
+    display: block;
+    height: 2px;
+    border-radius: 1px;
+  }
+  .stripe.s1 { background: var(--accent); }
+  .stripe.s2 { background: #e89b1a; opacity: 0.75; }
+  .stripe.s3 { background: var(--ink); opacity: 0.16; }
+
+  .jcard-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .tape-title {
+    font-weight: 600;
+    font-size: 0.96rem;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tape-counter {
+    font-size: 0.85rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    flex-shrink: 0;
+  }
+
+  .tape-window {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 16px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+  }
+
+  .reel-housing {
+    position: relative;
+    width: 54px;
+    height: 54px;
+    display: grid;
+    place-items: center;
+  }
+
+  .tape-mass {
+    position: absolute;
+    inset: 2px;
+    border-radius: 50%;
+    background: rgba(22, 22, 20, 0.12);
+    transition: transform 250ms var(--ease-out);
+  }
+
+  .tape-mass.left {
+    transform: scale(1);
+  }
+
+  .tape-mass.right {
+    transform: scale(0.76);
+  }
+
+  .reel {
+    position: relative;
+    z-index: 1;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    display: grid;
+    place-items: center;
+    will-change: transform;
+  }
+
+  .reel-spokes {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1.5px solid var(--accent);
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .reel-spokes span {
+    position: absolute;
+    width: 2.5px;
+    height: 6px;
+    background: var(--ink);
+    border-radius: 1px;
+  }
+
+  .reel-spokes span:nth-child(1) { transform: rotate(0deg) translateY(-5px); }
+  .reel-spokes span:nth-child(2) { transform: rotate(120deg) translateY(-5px); }
+  .reel-spokes span:nth-child(3) { transform: rotate(240deg) translateY(-5px); }
+
+  .tape-shell[data-state="fetching"] .reel {
+    animation: reel-spin 0.85s linear infinite;
+  }
+
+  .tape-shell[data-state="downloading"] .reel,
+  .tape-shell[data-state="processing"] .reel {
+    animation: reel-spin 1.5s linear infinite;
+  }
+
+  .window-center {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .magnetic-ribbon {
+    display: flex;
+    align-items: center;
+    height: 4px;
+  }
+
+  .ribbon-line {
+    width: 100%;
+    height: 1.5px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--ink-muted) 0px,
+      var(--ink-muted) 6px,
+      transparent 6px,
+      transparent 10px
+    );
+    opacity: 0.35;
+  }
+
+  .tape-spool-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--surface-well);
+    overflow: hidden;
+  }
+
+  .tape-spool-fill {
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+    transform-origin: left center;
+    transform: scaleX(0);
+    transition: transform 220ms var(--ease-out), background-color 200ms ease;
+  }
+
+  .tape-shell[data-state="ready"] .tape-spool-fill {
+    background: var(--ok);
+  }
+
+  .tape-sub {
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tape-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+  }
+
+  @keyframes reel-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes led-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  @media (max-width: 520px) {
+    .reel-housing {
+      width: 44px;
+      height: 44px;
+    }
+    .reel {
+      width: 36px;
+      height: 36px;
+    }
+    .tape-window {
+      gap: 10px;
+      padding: 10px 12px;
+    }
+  }
+</style>

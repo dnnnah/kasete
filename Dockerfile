@@ -1,10 +1,10 @@
 # Stage 1: Build Astro frontend
-FROM node:26-alpine AS web-builder
+FROM oven/bun:1-alpine AS web-builder
 WORKDIR /app/web
-COPY web/package*.json ./
-RUN npm ci
+COPY web/package.json web/bun.lock* ./
+RUN bun install --frozen-lockfile
 COPY web/ ./
-RUN npm run build
+RUN ASTRO_TELEMETRY_DISABLED=1 bun run build
 
 # Stage 2: Build Go backend
 FROM golang:1.27-alpine AS api-builder
@@ -20,6 +20,7 @@ RUN apk add --no-cache \
     ca-certificates \
     curl \
     ffmpeg \
+    nodejs \
     python3 \
     tzdata && \
     curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && \
