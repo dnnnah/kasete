@@ -1,0 +1,803 @@
+---
+import Layout from "../layouts/Layout.astro";
+import CassetteDeck from "../components/CassetteDeck.astro";
+---
+
+<Layout title="kasete — Video & Audio Deck">
+  <main class="container">
+    <header class="hero">
+      <div class="hero-badge mono">GO + ASTRO · YT-DLP + FFMPEG</div>
+      <h1>kasete</h1>
+      <p class="subtitle">
+        Pega un enlace de <strong>YouTube</strong>, <strong>TikTok</strong> o{" "}
+        <strong>Instagram</strong>. Analiza la cinta, elige video o audio (máxima
+        calidad por defecto) y graba en tiempo real.
+      </p>
+    </header>
+
+    <CassetteDeck />
+
+    <form class="url-form" id="analyze-form">
+      <div class="input-wrap">
+        <input
+          id="url-input"
+          type="url"
+          placeholder="https://www.youtube.com/watch?v=... o TikTok / Instagram"
+          autocomplete="off"
+          required
+        />
+        <button type="button" class="btn-ghost" id="paste-btn" title="Pegar del portapapeles">
+          Pegar
+        </button>
+      </div>
+      <button type="submit" class="btn-primary" id="analyze-btn">
+        Analizar cinta
+      </button>
+    </form>
+
+    <p class="error-banner" id="error-banner" hidden></p>
+
+    <section class="preview-card" id="preview-card" hidden>
+      <div class="preview-header">
+        <img id="preview-thumb" src="" alt="Miniatura del contenido" />
+        <div class="preview-meta">
+          <span class="meta-platform mono" id="preview-platform">YOUTUBE</span>
+          <h2 id="preview-title">Título del video</h2>
+          <p class="meta-author" id="preview-author"></p>
+          <p class="meta-duration mono" id="preview-duration"></p>
+        </div>
+      </div>
+
+      <div class="options-section">
+        <div class="options-header">
+          <span class="mono">FORMATOS DISPONIBLES</span>
+          <span class="default-hint mono">Máxima calidad preseleccionada</span>
+        </div>
+        <div class="options-grid" id="options-grid"></div>
+      </div>
+
+      <div class="download-actions">
+        <button type="button" class="btn-record" id="download-btn">
+          Grabar máxima calidad
+        </button>
+        <a class="btn-save" id="manual-save-link" href="#" hidden>
+          Guardar archivo de nuevo
+        </a>
+      </div>
+    </section>
+
+    <section class="history-section" id="history-section" hidden>
+      <div class="history-header">
+        <span class="mono">CINTAS RECIENTES</span>
+        <button type="button" class="btn-text mono" id="clear-history-btn">
+          Limpiar
+        </button>
+      </div>
+      <div class="history-list" id="history-list"></div>
+    </section>
+  </main>
+</Layout>
+
+<script>
+  interface DownloadOption {
+    id: string;
+    label: string;
+    description: string;
+    kind: "video" | "audio" | "image";
+    ext: string;
+    default?: boolean;
+  }
+
+  interface MediaInfo {
+    url: string;
+    platform: "youtube" | "tiktok" | "instagram";
+    title: string;
+    author: string;
+    duration: number;
+    thumbnail: string;
+    options: DownloadOption[];
+  }
+
+  interface JobSnapshot {
+    id: string;
+    status: "queued" | "downloading" | "processing" | "ready" | "error";
+    progress: number;
+    speed?: string;
+    eta?: string;
+    message: string;
+    filename?: string;
+    error?: string;
+  }
+
+  interface HistoryItem {
+    url: string;
+    title: string;
+    platform: string;
+    thumbnail: string;
+    timestamp: number;
+  }
+
+  const HISTORY_KEY = "kasete_recent_v1";
+
+  const deck = document.getElementById("cassette-deck") as HTMLElement;
+  const tapeTitle = document.getElementById("tape-title") as HTMLElement;
+  const tapeSub = document.getElementById("tape-sub") as HTMLElement;
+  const tapeCounter = document.getElementById("tape-counter") as HTMLElement;
+  const progressFill = document.getElementById("deck-progress-fill") as HTMLElement;
+  const statusText = document.getElementById("deck-status-text") as HTMLElement;
+  const metricsText = document.getElementById("deck-metrics") as HTMLElement;
+  const platformPills = document.querySelectorAll<HTMLElement>("#platform-pills .pill");
+
+  const form = document.getElementById("analyze-form") as HTMLFormElement;
+  const urlInput = document.getElementById("url-input") as HTMLInputElement;
+  const pasteBtn = document.getElementById("paste-btn") as HTMLButtonElement;
+  const analyzeBtn = document.getElementById("analyze-btn") as HTMLButtonElement;
+  const errorBanner = document.getElementById("error-banner") as HTMLElement;
+
+  const previewCard = document.getElementById("preview-card") as HTMLElement;
+  const previewThumb = document.getElementById("preview-thumb") as HTMLImageElement;
+  const previewPlatform = document.getElementById("preview-platform") as HTMLElement;
+  const previewTitle = document.getElementById("preview-title") as HTMLElement;
+  const previewAuthor = document.getElementById("preview-author") as HTMLElement;
+  const previewDuration = document.getElementById("preview-duration") as HTMLElement;
+  const optionsGrid = document.getElementById("options-grid") as HTMLElement;
+  const downloadBtn = document.getElementById("download-btn") as HTMLButtonElement;
+  const manualSaveLink = document.getElementById("manual-save-link") as HTMLAnchorElement;
+
+  const historySection = document.getElementById("history-section") as HTMLElement;
+  const historyList = document.getElementById("history-list") as HTMLElement;
+  const clearHistoryBtn = document.getElementById("clear-history-btn") as HTMLButtonElement;
+
+  let currentInfo: MediaInfo | null = null;
+  let selectedPreset = "best";
+  let activeEventSource: EventSource | null = null;
+
+  function detectPlatformFromInput(raw: string): string | null {
+    const value = raw.toLowerCase();
+    if (value.includes("youtube.com") || value.includes("youtu.be")) return "youtube";
+    if (value.includes("tiktok.com")) return "tiktok";
+    if (value.includes("instagram.com") || value.includes("ddinstagram.com")) return "instagram";
+    return null;
+  }
+
+  function highlightPlatform(platform: string | null) {
+    platformPills.forEach((pill) => {
+      pill.classList.toggle("active", pill.dataset.platform === platform);
+    });
+  }
+
+  function setDeckState(
+    state: "idle" | "fetching" | "downloading" | "processing" | "ready" | "error",
+    progress: number,
+    message: string,
+    metrics = ""
+  ) {
+    deck.dataset.state = state;
+    const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+    progressFill.style.width = `${clamped}%`;
+    tapeCounter.textContent = `${String(clamped).padStart(3, "0")}%`;
+    statusText.textContent = message.toUpperCase();
+    metricsText.textContent = metrics;
+  }
+
+  function showError(msg: string) {
+    errorBanner.textContent = msg;
+    errorBanner.hidden = false;
+    setDeckState("error", 0, msg);
+  }
+
+  function clearError() {
+    errorBanner.hidden = true;
+    errorBanner.textContent = "";
+  }
+
+  function formatDuration(seconds: number): string {
+    if (!seconds || seconds <= 0) return "Duración variable";
+    const total = Math.floor(seconds);
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    if (hrs > 0) {
+      return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+    return `${mins}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function updateDownloadButtonLabel(opt?: DownloadOption) {
+    if (!opt) {
+      downloadBtn.textContent = "Grabar máxima calidad";
+      return;
+    }
+    const action = opt.kind === "audio" ? "Extraer" : opt.kind === "image" ? "Guardar" : "Grabar";
+    downloadBtn.textContent = `${action} · ${opt.label}`;
+  }
+
+  function renderOptions(options: DownloadOption[]) {
+    optionsGrid.innerHTML = "";
+    const defaultOpt = options.find((o) => o.default) || options[0];
+    selectedPreset = defaultOpt?.id || "best";
+    updateDownloadButtonLabel(defaultOpt);
+
+    options.forEach((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "option-card" + (opt.id === selectedPreset ? " selected" : "");
+      btn.dataset.preset = opt.id;
+      btn.innerHTML = `
+        <div class="option-top">
+          <span class="option-kind mono">${opt.kind.toUpperCase()} · .${opt.ext}</span>
+          ${opt.default ? '<span class="option-badge mono">MÁXIMA</span>' : ""}
+        </div>
+        <div class="option-label">${escapeHTML(opt.label)}</div>
+        <div class="option-desc">${escapeHTML(opt.description)}</div>
+      `;
+      btn.addEventListener("click", () => {
+        selectedPreset = opt.id;
+        optionsGrid.querySelectorAll(".option-card").forEach((el) => {
+          el.classList.toggle("selected", (el as HTMLElement).dataset.preset === opt.id);
+        });
+        updateDownloadButtonLabel(opt);
+      });
+      optionsGrid.appendChild(btn);
+    });
+  }
+
+  function escapeHTML(str: string): string {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function saveHistory(info: MediaInfo) {
+    try {
+      const existing: HistoryItem[] = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+      const filtered = existing.filter((item) => item.url !== info.url);
+      filtered.unshift({
+        url: info.url,
+        title: info.title,
+        platform: info.platform,
+        thumbnail: info.thumbnail,
+        timestamp: Date.now(),
+      });
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(filtered.slice(0, 6)));
+      renderHistory();
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  function renderHistory() {
+    try {
+      const items: HistoryItem[] = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+      if (items.length === 0) {
+        historySection.hidden = true;
+        return;
+      }
+      historySection.hidden = false;
+      historyList.innerHTML = "";
+      items.forEach((item) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "history-item";
+        card.innerHTML = `
+          <span class="history-plat mono">${escapeHTML(item.platform.toUpperCase())}</span>
+          <span class="history-title">${escapeHTML(item.title)}</span>
+        `;
+        card.addEventListener("click", () => {
+          urlInput.value = item.url;
+          highlightPlatform(detectPlatformFromInput(item.url));
+          form.requestSubmit();
+        });
+        historyList.appendChild(card);
+      });
+    } catch {
+      historySection.hidden = true;
+    }
+  }
+
+  urlInput.addEventListener("input", () => {
+    highlightPlatform(detectPlatformFromInput(urlInput.value));
+  });
+
+  pasteBtn.addEventListener("click", async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        urlInput.value = text.trim();
+        highlightPlatform(detectPlatformFromInput(urlInput.value));
+      }
+    } catch {
+      urlInput.focus();
+    }
+  });
+
+  clearHistoryBtn.addEventListener("click", () => {
+    localStorage.removeItem(HISTORY_KEY);
+    renderHistory();
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearError();
+    manualSaveLink.hidden = true;
+    if (activeEventSource) {
+      activeEventSource.close();
+      activeEventSource = null;
+    }
+
+    const rawUrl = urlInput.value.trim();
+    if (!rawUrl) return;
+
+    analyzeBtn.disabled = true;
+    analyzeBtn.textContent = "Leyendo...";
+    setDeckState("fetching", 12, "Analizando enlace y formatos...");
+    tapeTitle.textContent = "ESCANEANDO CINTA...";
+
+    try {
+      const res = await fetch("/api/info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: rawUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "No se pudo analizar el enlace");
+      }
+
+      currentInfo = data as MediaInfo;
+      highlightPlatform(currentInfo.platform);
+      tapeTitle.textContent = currentInfo.title;
+      tapeSub.textContent = `${currentInfo.platform.toUpperCase()} · ${formatDuration(currentInfo.duration)}`;
+      setDeckState("idle", 0, "Cinta cargada · Selecciona calidad");
+
+      previewThumb.src = currentInfo.thumbnail || "";
+      previewThumb.hidden = !currentInfo.thumbnail;
+      previewPlatform.textContent = currentInfo.platform.toUpperCase();
+      previewTitle.textContent = currentInfo.title;
+      previewAuthor.textContent = currentInfo.author;
+      previewDuration.textContent = formatDuration(currentInfo.duration);
+
+      renderOptions(currentInfo.options);
+      previewCard.hidden = false;
+      saveHistory(currentInfo);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Error inesperado");
+    } finally {
+      analyzeBtn.disabled = false;
+      analyzeBtn.textContent = "Analizar cinta";
+    }
+  });
+
+  downloadBtn.addEventListener("click", async () => {
+    if (!currentInfo) return;
+    clearError();
+    manualSaveLink.hidden = true;
+    downloadBtn.disabled = true;
+
+    if (activeEventSource) {
+      activeEventSource.close();
+    }
+
+    setDeckState("downloading", 2, "Iniciando grabación...");
+
+    try {
+      const res = await fetch("/api/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: currentInfo.url,
+          preset: selectedPreset,
+        }),
+      });
+      const job = (await res.json()) as JobSnapshot & { error?: string };
+      if (!res.ok) {
+        throw new Error(job.error || "No se pudo iniciar la descarga");
+      }
+
+      const es = new EventSource(`/api/progress/${job.id}`);
+      activeEventSource = es;
+
+      es.onmessage = (event) => {
+        const snap = JSON.parse(event.data) as JobSnapshot;
+        const metrics = [snap.speed, snap.eta ? `ETA ${snap.eta}` : ""].filter(Boolean).join(" · ");
+
+        if (snap.status === "ready") {
+          setDeckState("ready", 100, "Grabación completa");
+          es.close();
+          activeEventSource = null;
+          downloadBtn.disabled = false;
+
+          const fileUrl = `/api/file/${snap.id}`;
+          manualSaveLink.href = fileUrl;
+          manualSaveLink.hidden = false;
+
+          const trigger = document.createElement("a");
+          trigger.href = fileUrl;
+          trigger.download = snap.filename || "";
+          document.body.appendChild(trigger);
+          trigger.click();
+          trigger.remove();
+          return;
+        }
+
+        if (snap.status === "error") {
+          es.close();
+          activeEventSource = null;
+          downloadBtn.disabled = false;
+          showError(snap.error || snap.message || "Error durante la descarga");
+          return;
+        }
+
+        const uiState = snap.status === "processing" ? "processing" : "downloading";
+        setDeckState(uiState, snap.progress, snap.message, metrics);
+      };
+
+      es.onerror = () => {
+        es.close();
+        activeEventSource = null;
+        downloadBtn.disabled = false;
+      };
+    } catch (err) {
+      downloadBtn.disabled = false;
+      showError(err instanceof Error ? err.message : "Error al descargar");
+    }
+  });
+
+  renderHistory();
+</script>
+
+<style>
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 40px 20px 80px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .hero {
+    text-align: center;
+  }
+
+  .hero-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    color: var(--amber);
+    border: 1px solid rgba(255, 176, 0, 0.35);
+    background: rgba(255, 176, 0, 0.08);
+    padding: 5px 12px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(2.4rem, 6vw, 3.6rem);
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  .subtitle {
+    margin: 10px auto 0;
+    max-width: 560px;
+    color: var(--muted);
+    font-size: 0.98rem;
+    line-height: 1.5;
+  }
+
+  .url-form {
+    display: flex;
+    gap: 10px;
+  }
+
+  .input-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    padding: 6px 8px 6px 14px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .input-wrap:focus-within {
+    border-color: var(--amber);
+    box-shadow: 0 0 0 3px var(--amber-glow);
+  }
+
+  .input-wrap input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-size: 0.96rem;
+    outline: none;
+    min-width: 0;
+  }
+
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 9px;
+    padding: 7px 12px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: background 0.2s ease;
+  }
+
+  .btn-ghost:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .btn-primary,
+  .btn-record {
+    border: none;
+    border-radius: 14px;
+    padding: 14px 22px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    cursor: pointer;
+    background: linear-gradient(135deg, var(--amber), #ff8800);
+    color: #111;
+    transition: transform 0.15s ease, filter 0.2s ease;
+  }
+
+  .btn-primary:hover,
+  .btn-record:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+
+  .btn-primary:disabled,
+  .btn-record:disabled {
+    opacity: 0.55;
+    cursor: wait;
+    transform: none;
+  }
+
+  .error-banner {
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: rgba(255, 77, 77, 0.14);
+    border: 1px solid rgba(255, 77, 77, 0.45);
+    color: #ffb3b3;
+    font-size: 0.9rem;
+  }
+
+  .preview-card {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    animation: slide-up 0.28s ease-out;
+  }
+
+  .preview-header {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+  }
+
+  .preview-header img {
+    width: 170px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .preview-meta {
+    min-width: 0;
+  }
+
+  .meta-platform {
+    font-size: 0.7rem;
+    color: var(--amber);
+    letter-spacing: 0.12em;
+  }
+
+  .preview-meta h2 {
+    margin: 4px 0 6px;
+    font-size: 1.15rem;
+    line-height: 1.3;
+  }
+
+  .meta-author,
+  .meta-duration {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+
+  .options-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+
+  .default-hint {
+    color: var(--mint);
+  }
+
+  .options-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 10px;
+  }
+
+  :global(.option-card) {
+    text-align: left;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color 0.2s ease, transform 0.15s ease, background 0.2s ease;
+  }
+
+  :global(.option-card:hover) {
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+  }
+
+  :global(.option-card.selected) {
+    border-color: var(--amber);
+    background: rgba(255, 176, 0, 0.1);
+  }
+
+  :global(.option-top) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  :global(.option-kind) {
+    font-size: 0.68rem;
+    color: var(--muted);
+  }
+
+  :global(.option-badge) {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(44, 230, 155, 0.16);
+    color: var(--mint);
+  }
+
+  :global(.option-label) {
+    font-weight: 600;
+    font-size: 0.92rem;
+    margin-bottom: 3px;
+  }
+
+  :global(.option-desc) {
+    font-size: 0.76rem;
+    color: var(--muted);
+    line-height: 1.35;
+  }
+
+  .download-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .btn-save {
+    color: var(--mint);
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(44, 230, 155, 0.45);
+    background: rgba(44, 230, 155, 0.08);
+  }
+
+  .history-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .history-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .btn-text {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.75rem;
+  }
+
+  .btn-text:hover {
+    color: var(--text);
+  }
+
+  .history-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+  }
+
+  :global(.history-item) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color 0.2s ease;
+  }
+
+  :global(.history-item:hover) {
+    border-color: var(--amber);
+  }
+
+  :global(.history-plat) {
+    font-size: 0.66rem;
+    color: var(--amber);
+  }
+
+  :global(.history-title) {
+    font-size: 0.84rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+  }
+
+  @keyframes slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .url-form {
+      flex-direction: column;
+    }
+    .preview-header {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .preview-header img {
+      width: 100%;
+    }
+  }
+</style>
