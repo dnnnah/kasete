@@ -1,14 +1,15 @@
 # kasete
 
-> Descargador web creativo de video y audio para **YouTube**, **TikTok** e **Instagram**, impulsado por **Go**, **Astro**, **`yt-dlp`** y **`ffmpeg`**.
+> Descargador web de video y audio para **YouTube**, **TikTok** e **Instagram**, impulsado por **Go**, **Astro**, **Bun**, **`yt-dlp`** y **`ffmpeg`**.
 
 ## Características
 
-- **Multi-plataforma:** Soporte para enlaces de YouTube (`youtube.com`, `youtu.be`, `music.youtube.com`), TikTok (`tiktok.com`, `vm.tiktok.com`) e Instagram (`instagram.com`).
-- **Calidad máxima por defecto:** Preselecciona automáticamente la mejor calidad disponible (`MP4`), con opciones para `1080p`, `720p`, `480p`, `MP3 (320/192 kbps)`, `M4A` y descarga de portada.
+- **Multi-plataforma:** Soporte para enlaces de YouTube (`youtube.com`, `youtu.be`, `music.youtube.com`), TikTok (`tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`) e Instagram (`instagram.com`).
+- **Calidad máxima por defecto:** Preselecciona automáticamente la mejor calidad disponible (`MP4`), con pestañas separadas para **Video** (`Máxima`, `1080p`, `720p`, `480p`), **Audio** (`MP3 320/192 kbps`, `M4A`) y **Extra** (`Portada`).
+- **Descargas rápidas y estables:** Detección automática de runtime JS (`deno` o `node`) para evitar bloqueos `403` en YouTube, `--concurrent-fragments 4` y `--http-chunk-size 10M`.
 - **Progreso en tiempo real:** Streaming de estado, porcentaje, velocidad y ETA mediante **Server-Sent Events (SSE)**.
-- **Estética de deck analógico:** Interfaz en Astro con carretes animados, medidor VU, vista previa de metadatos e historial local (`localStorage`).
-- **Contenedorizado y automatizado:** `Dockerfile` multi-stage, `docker-compose.yml`, CI en GitHub Actions, Dependabot y Releases automáticos por tags (`v*.*.*`).
+- **Estética de deck en modo claro:** Interfaz en Astro con carretes animados, transferencia visual de cinta, historial local con miniaturas (`localStorage`) y transiciones compositor-only (`transform` / `opacity`).
+- **Contenedorizado y automatizado:** `Dockerfile` multi-stage con Bun + Go + Alpine (`ffmpeg`, `yt-dlp`, `nodejs`), `docker-compose.yml`, CI en GitHub Actions, Dependabot y Releases automáticos por tags (`v*.*.*`).
 
 ---
 
@@ -16,18 +17,20 @@
 
 ```text
 kasete/
+├── package.json                  # Scripts raíz con Bun (dev, build, test)
 ├── api/                          # Backend en Go
 │   ├── cmd/server/main.go        # Entrypoint HTTP + shutdown elegante
 │   └── internal/
 │       ├── config/               # Configuración por variables de entorno
-│       ├── httpapi/              # Rutas REST, SSE y estáticos
+│       ├── httpapi/              # Rutas REST, SSE, CORS y estáticos
 │       ├── jobs/                 # Cola concurrente, progreso SSE y limpieza
-│       └── media/                # Validación de URLs y wrapper de yt-dlp
-├── web/                          # Frontend en Astro
-│   └── src/
-│       ├── components/CassetteDeck.astro
-│       ├── layouts/Layout.astro
-│       └── pages/index.astro
+│       └── media/                # Validación de URLs, JS runtime y yt-dlp
+├── web/                          # Frontend en Astro + Bun
+│   ├── src/
+│   │   ├── components/CassetteDeck.astro
+│   │   ├── layouts/Layout.astro
+│   │   └── pages/index.astro
+│   └── tests/                    # Verificación E2E ligera del build UI
 ├── .github/
 │   ├── dependabot.yml            # Bots de actualización semanal
 │   └── workflows/
@@ -55,7 +58,7 @@ La aplicación quedará disponible en `http://localhost:8080`.
 ### Requisitos
 - **Go** `1.23+`
 - **Bun** `1.1+`
-- **`yt-dlp`** y **`ffmpeg`** disponibles en tu `PATH`
+- **`yt-dlp`**, **`ffmpeg`** y **`deno`** (o `node`) disponibles en tu `PATH`
 
 ### Un solo comando desde la raíz
 
@@ -63,7 +66,7 @@ La aplicación quedará disponible en `http://localhost:8080`.
 bun run dev
 ```
 
-Levanta el backend en Go (`http://localhost:8080`) y el frontend en Astro (`http://localhost:4321`) al mismo tiempo.
+Levanta el backend en Go (`http://127.0.0.1:8080`) y el frontend en Astro (`http://localhost:4321`) al mismo tiempo.
 
 ### O en terminales separadas
 
@@ -75,7 +78,20 @@ cd api && go run ./cmd/server
 cd web && bun install && bun run dev
 ```
 
-Abre `http://localhost:4321` en tu navegador (Astro hace proxy automático de `/api/*` hacia `:8080`).
+---
+
+## Pruebas y Benchmarks
+
+```bash
+# Tests unitarios + E2E en Go (con detector de race conditions)
+bun run test
+
+# Benchmarks de rendimiento en Go
+cd api && go test -bench=. -benchmem ./...
+
+# Build y smoke test de la UI en Astro
+cd web && bun run build && bun test
+```
 
 ---
 
@@ -96,7 +112,7 @@ Abre `http://localhost:4321` en tu navegador (Astro hace proxy automático de `/
 ## Endpoints de la API
 
 - `GET /api/health` — Estado del servicio y disponibilidad de `yt-dlp` / `ffmpeg`.
-- `POST /api/info` — Recibe `{"url": "..."}` y devuelve metadatos y formatos disponibles.
+- `POST /api/info` — Recibe `{"url": "..."}` y devuelve metadatos y opciones disponibles.
 - `POST /api/download` — Recibe `{"url": "...", "preset": "best"}` y crea un job.
 - `GET /api/progress/{id}` — Stream SSE con progreso en tiempo real.
 - `GET /api/file/{id}` — Descarga el archivo final generado.
@@ -105,6 +121,6 @@ Abre `http://localhost:4321` en tu navegador (Astro hace proxy automático de `/
 
 ## Flujo de PRs y Releases
 
-1. Trabaja cada cambio en una rama (`feat/...`, `chore/...`, `docs/...`) y abre un Pull Request hacia `main`.
-2. El bot de CI (`.github/workflows/ci.yml`) valida `go vet`, `go test -race`, `astro build` y el build de Docker.
+1. Trabaja cada cambio en una rama (`chore/...`, `feat/...`, `docs/...`) y abre Pull Requests en orden hacia `main`.
+2. El bot de CI (`.github/workflows/ci.yml`) valida `go vet`, `go test -race`, `bun run build` y el build de Docker.
 3. Para publicar una nueva versión, etiqueta `main` con Versionado Semántico (`git tag v0.1.0 && git push origin v0.1.0`): `.github/workflows/release.yml` generará el GitHub Release automáticamente.
