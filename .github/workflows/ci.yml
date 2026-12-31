@@ -11,7 +11,7 @@ jobs:
     name: Go API (vet & test)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check if Go module exists
         id: check_go
@@ -39,7 +39,7 @@ jobs:
     name: Astro Web (build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check if Astro project exists
         id: check_web
@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [api-test, web-build]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check if app sources exist
         id: check_sources
