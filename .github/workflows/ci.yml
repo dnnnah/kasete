@@ -22,7 +22,7 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         if: steps.check_go.outputs.exists == 'true'
         with:
           go-version: "1.23"
