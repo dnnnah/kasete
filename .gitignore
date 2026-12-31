@@ -1,0 +1,33 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+cookies.txt
+
+# Go
+api/bin/
+api/tmp/
+*.exe
+*.test
+*.out
+coverage.out
+
+# Node / Astro
+web/node_modules/
+web/dist/
+web/.astro/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Runtime downloads / temp
+downloads/
+tmp/
