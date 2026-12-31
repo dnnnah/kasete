@@ -1,0 +1,391 @@
+---
+---
+
+<section class="cassette-shell" id="cassette-deck" data-state="idle">
+  <div class="cassette-top-bar">
+    <div class="brand-tag">
+      <span class="led-dot" id="deck-led"></span>
+      <span class="mono">KASETE · MK-II</span>
+    </div>
+    <div class="platform-pills" id="platform-pills">
+      <span class="pill" data-platform="youtube">YouTube</span>
+      <span class="pill" data-platform="tiktok">TikTok</span>
+      <span class="pill" data-platform="instagram">Instagram</span>
+    </div>
+  </div>
+
+  <div class="cassette-body">
+    <div class="cassette-label">
+      <span class="label-title" id="tape-title">INSERTA UN ENLACE PARA GRABAR</span>
+      <span class="label-sub mono" id="tape-sub">SIDE A · HI-RES AUDIO &amp; VIDEO</span>
+    </div>
+
+    <div class="tape-window">
+      <div class="reel reel-left" aria-hidden="true">
+        <div class="reel-hub">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="tape-bridge">
+        <div class="vu-meter" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="tape-counter mono" id="tape-counter">000%</div>
+      </div>
+
+      <div class="reel reel-right" aria-hidden="true">
+        <div class="reel-hub">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="cassette-footer">
+      <div class="progress-track">
+        <div class="progress-fill" id="deck-progress-fill"></div>
+      </div>
+      <div class="status-row mono">
+        <span id="deck-status-text">LISTO · ESPERANDO URL</span>
+        <span id="deck-metrics"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .cassette-shell {
+    background: linear-gradient(160deg, #1b1e28 0%, #12141b 100%);
+    border: 1px solid var(--border-strong);
+    border-radius: 20px;
+    padding: 18px 20px 20px;
+    box-shadow:
+      0 24px 60px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .cassette-shell[data-state="fetching"],
+  .cassette-shell[data-state="downloading"],
+  .cassette-shell[data-state="processing"] {
+    border-color: rgba(255, 176, 0, 0.5);
+    box-shadow:
+      0 24px 60px rgba(0, 0, 0, 0.55),
+      0 0 36px var(--amber-glow);
+  }
+
+  .cassette-shell[data-state="ready"] {
+    border-color: rgba(44, 230, 155, 0.55);
+    box-shadow:
+      0 24px 60px rgba(0, 0, 0, 0.55),
+      0 0 36px var(--mint-glow);
+  }
+
+  .cassette-shell[data-state="error"] {
+    border-color: rgba(255, 77, 77, 0.6);
+  }
+
+  .cassette-top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .brand-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+  }
+
+  .led-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  .cassette-shell[data-state="fetching"] .led-dot,
+  .cassette-shell[data-state="downloading"] .led-dot,
+  .cassette-shell[data-state="processing"] .led-dot {
+    background: var(--amber);
+    box-shadow: 0 0 12px var(--amber);
+    animation: pulse-led 1s infinite ease-in-out;
+  }
+
+  .cassette-shell[data-state="ready"] .led-dot {
+    background: var(--mint);
+    box-shadow: 0 0 12px var(--mint);
+  }
+
+  .cassette-shell[data-state="error"] .led-dot {
+    background: var(--coral);
+    box-shadow: 0 0 12px var(--coral);
+  }
+
+  .platform-pills {
+    display: flex;
+    gap: 6px;
+  }
+
+  .pill {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.02);
+    transition: all 0.2s ease;
+  }
+
+  .pill.active[data-platform="youtube"] {
+    color: #fff;
+    border-color: #ff4444;
+    background: rgba(255, 68, 68, 0.18);
+  }
+
+  .pill.active[data-platform="tiktok"] {
+    color: #fff;
+    border-color: #25f4ee;
+    background: rgba(37, 244, 238, 0.16);
+  }
+
+  .pill.active[data-platform="instagram"] {
+    color: #fff;
+    border-color: #f56040;
+    background: rgba(245, 96, 64, 0.18);
+  }
+
+  .cassette-body {
+    background: #0d0f14;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+  }
+
+  .cassette-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: linear-gradient(90deg, rgba(255, 176, 0, 0.14), rgba(255, 77, 77, 0.08));
+    border-left: 3px solid var(--amber);
+    margin-bottom: 16px;
+  }
+
+  .label-title {
+    font-weight: 600;
+    font-size: 0.92rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .label-sub {
+    font-size: 0.7rem;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .tape-window {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 16px;
+    background: #07080b;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 14px;
+  }
+
+  .reel {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: 3px solid #2b3040;
+    background: radial-gradient(circle, #1d212c 45%, #0c0e13 46%);
+    display: grid;
+    place-items: center;
+    position: relative;
+  }
+
+  .reel-hub {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid var(--amber);
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+
+  .reel-hub span {
+    position: absolute;
+    width: 4px;
+    height: 10px;
+    background: var(--amber);
+    border-radius: 2px;
+  }
+
+  .reel-hub span:nth-child(1) {
+    transform: rotate(0deg) translateY(-6px);
+  }
+  .reel-hub span:nth-child(2) {
+    transform: rotate(120deg) translateY(-6px);
+  }
+  .reel-hub span:nth-child(3) {
+    transform: rotate(240deg) translateY(-6px);
+  }
+
+  .cassette-shell[data-state="fetching"] .reel {
+    animation: spin-reel 0.9s linear infinite;
+  }
+
+  .cassette-shell[data-state="downloading"] .reel,
+  .cassette-shell[data-state="processing"] .reel {
+    animation: spin-reel 1.6s linear infinite;
+  }
+
+  .tape-bridge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .vu-meter {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 26px;
+  }
+
+  .vu-meter span {
+    width: 5px;
+    height: 6px;
+    border-radius: 2px;
+    background: rgba(255, 176, 0, 0.25);
+    transition: height 0.2s ease, background 0.2s ease;
+  }
+
+  .cassette-shell[data-state="downloading"] .vu-meter span,
+  .cassette-shell[data-state="processing"] .vu-meter span,
+  .cassette-shell[data-state="fetching"] .vu-meter span {
+    background: var(--amber);
+    animation: vu-bounce 0.75s ease-in-out infinite alternate;
+  }
+
+  .vu-meter span:nth-child(2n) {
+    animation-delay: 0.12s;
+  }
+  .vu-meter span:nth-child(3n) {
+    animation-delay: 0.24s;
+  }
+  .vu-meter span:nth-child(4n) {
+    animation-delay: 0.36s;
+  }
+
+  .cassette-shell[data-state="ready"] .vu-meter span {
+    height: 16px;
+    background: var(--mint);
+  }
+
+  .tape-counter {
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--amber);
+  }
+
+  .cassette-shell[data-state="ready"] .tape-counter {
+    color: var(--mint);
+  }
+
+  .progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  .progress-fill {
+    width: 0%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--amber), var(--coral));
+    transition: width 0.25s ease;
+  }
+
+  .cassette-shell[data-state="ready"] .progress-fill {
+    background: var(--mint);
+  }
+
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.74rem;
+    color: var(--muted);
+    flex-wrap: wrap;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+  }
+
+  @keyframes spin-reel {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes pulse-led {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  @keyframes vu-bounce {
+    0% {
+      height: 5px;
+    }
+    100% {
+      height: 24px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .cassette-label {
+      flex-direction: column;
+      gap: 4px;
+    }
+    .reel {
+      width: 46px;
+      height: 46px;
+    }
+    .reel-hub {
+      width: 20px;
+      height: 20px;
+    }
+  }
+</style>
