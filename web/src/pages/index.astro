@@ -3,73 +3,88 @@ import Layout from "../layouts/Layout.astro";
 import CassetteDeck from "../components/CassetteDeck.astro";
 ---
 
-<Layout title="kasete — Video & Audio Deck">
-  <main class="container">
-    <header class="hero">
-      <div class="hero-badge mono">GO + ASTRO · YT-DLP + FFMPEG</div>
-      <h1>kasete</h1>
-      <p class="subtitle">
-        Pega un enlace de <strong>YouTube</strong>, <strong>TikTok</strong> o{" "}
-        <strong>Instagram</strong>. Analiza la cinta, elige video o audio (máxima
-        calidad por defecto) y graba en tiempo real.
+<Layout title="kasete — Video & Audio">
+  <main class="shell">
+    <header class="topbar">
+      <div class="wordmark">
+        <span class="mark-square" aria-hidden="true"></span>
+        <h1>kasete</h1>
+      </div>
+      <p class="tagline">
+        Descarga video y audio de <strong>YouTube</strong>, <strong>TikTok</strong> e{" "}
+        <strong>Instagram</strong> en máxima calidad.
       </p>
     </header>
 
     <CassetteDeck />
 
     <form class="url-form" id="analyze-form">
-      <div class="input-wrap">
+      <div class="input-frame">
         <input
           id="url-input"
           type="url"
-          placeholder="https://www.youtube.com/watch?v=... o TikTok / Instagram"
+          placeholder="Pega un enlace de YouTube, TikTok o Instagram..."
           autocomplete="off"
           required
         />
-        <button type="button" class="btn-ghost" id="paste-btn" title="Pegar del portapapeles">
-          Pegar
+        <button type="button" class="btn-icon" id="clear-input-btn" title="Limpiar enlace" hidden>
+          ×
         </button>
       </div>
-      <button type="submit" class="btn-primary" id="analyze-btn">
-        Analizar cinta
+      <button type="submit" class="btn-submit" id="analyze-btn">
+        Analizar
       </button>
     </form>
 
-    <p class="error-banner" id="error-banner" hidden></p>
+    <div class="error-banner" id="error-banner" role="alert" hidden></div>
 
     <section class="preview-card" id="preview-card" hidden>
-      <div class="preview-header">
-        <img id="preview-thumb" src="" alt="Miniatura del contenido" />
+      <div class="preview-top">
+        <img id="preview-thumb" src="" alt="" hidden />
         <div class="preview-meta">
-          <span class="meta-platform mono" id="preview-platform">YOUTUBE</span>
-          <h2 id="preview-title">Título del video</h2>
+          <div class="meta-row mono">
+            <span id="preview-platform">YOUTUBE</span>
+            <span>·</span>
+            <span id="preview-duration">0:00</span>
+          </div>
+          <h2 id="preview-title"></h2>
           <p class="meta-author" id="preview-author"></p>
-          <p class="meta-duration mono" id="preview-duration"></p>
         </div>
       </div>
 
-      <div class="options-section">
-        <div class="options-header">
-          <span class="mono">FORMATOS DISPONIBLES</span>
-          <span class="default-hint mono">Máxima calidad preseleccionada</span>
+      <div class="options-block">
+        <div class="options-bar">
+          <div class="kind-tabs" role="tablist" aria-label="Tipo de descarga">
+            <div class="kind-indicator" id="kind-indicator" aria-hidden="true"></div>
+            <button type="button" class="kind-tab active" data-kind="video" role="tab" aria-selected="true">
+              Video
+            </button>
+            <button type="button" class="kind-tab" data-kind="audio" role="tab" aria-selected="false">
+              Audio
+            </button>
+            <button type="button" class="kind-tab" data-kind="image" role="tab" aria-selected="false">
+              Extra
+            </button>
+          </div>
+          <span class="default-note mono">Máxima calidad por defecto</span>
         </div>
         <div class="options-grid" id="options-grid"></div>
       </div>
 
-      <div class="download-actions">
-        <button type="button" class="btn-record" id="download-btn">
-          Grabar máxima calidad
+      <div class="actions-row">
+        <button type="button" class="btn-download" id="download-btn">
+          Descargar máxima calidad
         </button>
-        <a class="btn-save" id="manual-save-link" href="#" hidden>
+        <a class="btn-resave" id="manual-save-link" href="#" hidden>
           Guardar archivo de nuevo
         </a>
       </div>
     </section>
 
     <section class="history-section" id="history-section" hidden>
-      <div class="history-header">
-        <span class="mono">CINTAS RECIENTES</span>
-        <button type="button" class="btn-text mono" id="clear-history-btn">
+      <div class="history-bar">
+        <span class="mono">HISTORIAL RECIENTE</span>
+        <button type="button" class="btn-clear mono" id="clear-history-btn">
           Limpiar
         </button>
       </div>
@@ -124,13 +139,15 @@ import CassetteDeck from "../components/CassetteDeck.astro";
   const tapeSub = document.getElementById("tape-sub") as HTMLElement;
   const tapeCounter = document.getElementById("tape-counter") as HTMLElement;
   const progressFill = document.getElementById("deck-progress-fill") as HTMLElement;
+  const massLeft = document.getElementById("tape-mass-left") as HTMLElement;
+  const massRight = document.getElementById("tape-mass-right") as HTMLElement;
   const statusText = document.getElementById("deck-status-text") as HTMLElement;
   const metricsText = document.getElementById("deck-metrics") as HTMLElement;
-  const platformPills = document.querySelectorAll<HTMLElement>("#platform-pills .pill");
+  const platformPills = document.querySelectorAll<HTMLElement>("#platform-pills .ptag");
 
   const form = document.getElementById("analyze-form") as HTMLFormElement;
   const urlInput = document.getElementById("url-input") as HTMLInputElement;
-  const pasteBtn = document.getElementById("paste-btn") as HTMLButtonElement;
+  const clearInputBtn = document.getElementById("clear-input-btn") as HTMLButtonElement;
   const analyzeBtn = document.getElementById("analyze-btn") as HTMLButtonElement;
   const errorBanner = document.getElementById("error-banner") as HTMLElement;
 
@@ -140,6 +157,8 @@ import CassetteDeck from "../components/CassetteDeck.astro";
   const previewTitle = document.getElementById("preview-title") as HTMLElement;
   const previewAuthor = document.getElementById("preview-author") as HTMLElement;
   const previewDuration = document.getElementById("preview-duration") as HTMLElement;
+  const kindTabs = document.querySelectorAll<HTMLButtonElement>(".kind-tab");
+  const kindIndicator = document.getElementById("kind-indicator") as HTMLElement;
   const optionsGrid = document.getElementById("options-grid") as HTMLElement;
   const downloadBtn = document.getElementById("download-btn") as HTMLButtonElement;
   const manualSaveLink = document.getElementById("manual-save-link") as HTMLAnchorElement;
@@ -149,6 +168,7 @@ import CassetteDeck from "../components/CassetteDeck.astro";
   const clearHistoryBtn = document.getElementById("clear-history-btn") as HTMLButtonElement;
 
   let currentInfo: MediaInfo | null = null;
+  let activeKind: "video" | "audio" | "image" = "video";
   let selectedPreset = "best";
   let activeEventSource: EventSource | null = null;
 
@@ -174,16 +194,26 @@ import CassetteDeck from "../components/CassetteDeck.astro";
   ) {
     deck.dataset.state = state;
     const clamped = Math.max(0, Math.min(100, Math.round(progress)));
-    progressFill.style.width = `${clamped}%`;
+    const ratio = clamped / 100;
+    progressFill.style.transform = `scaleX(${ratio})`;
+    massLeft.style.transform = `scale(${1 - ratio * 0.24})`;
+    massRight.style.transform = `scale(${0.76 + ratio * 0.24})`;
     tapeCounter.textContent = `${String(clamped).padStart(3, "0")}%`;
-    statusText.textContent = message.toUpperCase();
+    tapeSub.textContent = message.toUpperCase();
     metricsText.textContent = metrics;
+  }
+
+  function formatError(err: unknown): string {
+    if (err instanceof TypeError && err.message.toLowerCase().includes("fetch")) {
+      return "No se pudo conectar con la API de Go en el puerto 8080. Inicia el proyecto con `bun run dev`.";
+    }
+    return err instanceof Error ? err.message : "Error inesperado";
   }
 
   function showError(msg: string) {
     errorBanner.textContent = msg;
     errorBanner.hidden = false;
-    setDeckState("error", 0, msg);
+    setDeckState("error", 0, "Error de lectura");
   }
 
   function clearError() {
@@ -205,28 +235,56 @@ import CassetteDeck from "../components/CassetteDeck.astro";
 
   function updateDownloadButtonLabel(opt?: DownloadOption) {
     if (!opt) {
-      downloadBtn.textContent = "Grabar máxima calidad";
+      downloadBtn.textContent = "Descargar máxima calidad";
       return;
     }
-    const action = opt.kind === "audio" ? "Extraer" : opt.kind === "image" ? "Guardar" : "Grabar";
-    downloadBtn.textContent = `${action} · ${opt.label}`;
+    const verb = opt.kind === "audio" ? "Extraer" : opt.kind === "image" ? "Guardar" : "Descargar";
+    downloadBtn.textContent = `${verb} · ${opt.label}`;
   }
 
-  function renderOptions(options: DownloadOption[]) {
-    optionsGrid.innerHTML = "";
-    const defaultOpt = options.find((o) => o.default) || options[0];
-    selectedPreset = defaultOpt?.id || "best";
-    updateDownloadButtonLabel(defaultOpt);
+  function escapeHTML(str: string): string {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
 
-    options.forEach((opt) => {
+  function setActiveKind(kind: "video" | "audio" | "image") {
+    activeKind = kind;
+    const index = kind === "video" ? 0 : kind === "audio" ? 1 : 2;
+    kindIndicator.style.transform = `translateX(${index * 100}%)`;
+    kindTabs.forEach((tab) => {
+      const isSelected = tab.dataset.kind === kind;
+      tab.classList.toggle("active", isSelected);
+      tab.setAttribute("aria-selected", String(isSelected));
+    });
+
+    if (currentInfo) {
+      renderOptionsForKind(currentInfo.options, kind);
+    }
+  }
+
+  function renderOptionsForKind(allOptions: DownloadOption[], kind: "video" | "audio" | "image") {
+    const filtered = allOptions.filter((o) => o.kind === kind);
+    optionsGrid.innerHTML = "";
+
+    const preferred =
+      filtered.find((o) => o.id === selectedPreset) ||
+      filtered.find((o) => o.default) ||
+      filtered[0];
+    if (preferred) {
+      selectedPreset = preferred.id;
+    }
+    updateDownloadButtonLabel(preferred);
+
+    filtered.forEach((opt) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "option-card" + (opt.id === selectedPreset ? " selected" : "");
       btn.dataset.preset = opt.id;
       btn.innerHTML = `
-        <div class="option-top">
-          <span class="option-kind mono">${opt.kind.toUpperCase()} · .${opt.ext}</span>
-          ${opt.default ? '<span class="option-badge mono">MÁXIMA</span>' : ""}
+        <div class="option-head">
+          <span class="option-ext mono">.${opt.ext.toUpperCase()}</span>
+          ${opt.default ? '<span class="option-default mono">MÁXIMA</span>' : ""}
         </div>
         <div class="option-label">${escapeHTML(opt.label)}</div>
         <div class="option-desc">${escapeHTML(opt.description)}</div>
@@ -240,12 +298,6 @@ import CassetteDeck from "../components/CassetteDeck.astro";
       });
       optionsGrid.appendChild(btn);
     });
-  }
-
-  function escapeHTML(str: string): string {
-    const div = document.createElement("div");
-    div.textContent = str;
-    return div.innerHTML;
   }
 
   function saveHistory(info: MediaInfo) {
@@ -262,7 +314,7 @@ import CassetteDeck from "../components/CassetteDeck.astro";
       localStorage.setItem(HISTORY_KEY, JSON.stringify(filtered.slice(0, 6)));
       renderHistory();
     } catch {
-      // Ignore storage quota errors
+      // Ignore quota errors
     }
   }
 
@@ -280,11 +332,19 @@ import CassetteDeck from "../components/CassetteDeck.astro";
         card.type = "button";
         card.className = "history-item";
         card.innerHTML = `
-          <span class="history-plat mono">${escapeHTML(item.platform.toUpperCase())}</span>
-          <span class="history-title">${escapeHTML(item.title)}</span>
+          ${
+            item.thumbnail
+              ? `<img class="history-thumb" src="${escapeHTML(item.thumbnail)}" alt="" loading="lazy" />`
+              : ""
+          }
+          <div class="history-copy">
+            <span class="history-plat mono">${escapeHTML(item.platform.toUpperCase())}</span>
+            <span class="history-title">${escapeHTML(item.title)}</span>
+          </div>
         `;
         card.addEventListener("click", () => {
           urlInput.value = item.url;
+          clearInputBtn.hidden = false;
           highlightPlatform(detectPlatformFromInput(item.url));
           form.requestSubmit();
         });
@@ -295,20 +355,23 @@ import CassetteDeck from "../components/CassetteDeck.astro";
     }
   }
 
+  kindTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const kind = tab.dataset.kind as "video" | "audio" | "image";
+      if (kind) setActiveKind(kind);
+    });
+  });
+
   urlInput.addEventListener("input", () => {
+    clearInputBtn.hidden = urlInput.value.length === 0;
     highlightPlatform(detectPlatformFromInput(urlInput.value));
   });
 
-  pasteBtn.addEventListener("click", async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        urlInput.value = text.trim();
-        highlightPlatform(detectPlatformFromInput(urlInput.value));
-      }
-    } catch {
-      urlInput.focus();
-    }
+  clearInputBtn.addEventListener("click", () => {
+    urlInput.value = "";
+    clearInputBtn.hidden = true;
+    highlightPlatform(null);
+    urlInput.focus();
   });
 
   clearHistoryBtn.addEventListener("click", () => {
@@ -330,8 +393,8 @@ import CassetteDeck from "../components/CassetteDeck.astro";
 
     analyzeBtn.disabled = true;
     analyzeBtn.textContent = "Leyendo...";
-    setDeckState("fetching", 12, "Analizando enlace y formatos...");
-    tapeTitle.textContent = "ESCANEANDO CINTA...";
+    setDeckState("fetching", 10, "Consultando metadatos...");
+    tapeTitle.textContent = "Analizando enlace...";
 
     try {
       const res = await fetch("/api/info", {
@@ -347,24 +410,32 @@ import CassetteDeck from "../components/CassetteDeck.astro";
       currentInfo = data as MediaInfo;
       highlightPlatform(currentInfo.platform);
       tapeTitle.textContent = currentInfo.title;
-      tapeSub.textContent = `${currentInfo.platform.toUpperCase()} · ${formatDuration(currentInfo.duration)}`;
-      setDeckState("idle", 0, "Cinta cargada · Selecciona calidad");
+      statusText.textContent = `${currentInfo.platform.toUpperCase()} · ${formatDuration(currentInfo.duration)}`;
+      setDeckState("idle", 0, "Cinta lista · Elige un formato");
 
-      previewThumb.src = currentInfo.thumbnail || "";
-      previewThumb.hidden = !currentInfo.thumbnail;
+      if (currentInfo.thumbnail) {
+        previewThumb.src = currentInfo.thumbnail;
+        previewThumb.alt = currentInfo.title;
+        previewThumb.hidden = false;
+      } else {
+        previewThumb.hidden = true;
+      }
       previewPlatform.textContent = currentInfo.platform.toUpperCase();
       previewTitle.textContent = currentInfo.title;
       previewAuthor.textContent = currentInfo.author;
       previewDuration.textContent = formatDuration(currentInfo.duration);
 
-      renderOptions(currentInfo.options);
+      selectedPreset = "best";
+      setActiveKind("video");
       previewCard.hidden = false;
       saveHistory(currentInfo);
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Error inesperado");
+      previewCard.hidden = true;
+      tapeTitle.textContent = "No se pudo cargar la cinta";
+      showError(formatError(err));
     } finally {
       analyzeBtn.disabled = false;
-      analyzeBtn.textContent = "Analizar cinta";
+      analyzeBtn.textContent = "Analizar";
     }
   });
 
@@ -378,7 +449,7 @@ import CassetteDeck from "../components/CassetteDeck.astro";
       activeEventSource.close();
     }
 
-    setDeckState("downloading", 2, "Iniciando grabación...");
+    setDeckState("downloading", 2, "Iniciando descarga...");
 
     try {
       const res = await fetch("/api/download", {
@@ -402,7 +473,7 @@ import CassetteDeck from "../components/CassetteDeck.astro";
         const metrics = [snap.speed, snap.eta ? `ETA ${snap.eta}` : ""].filter(Boolean).join(" · ");
 
         if (snap.status === "ready") {
-          setDeckState("ready", 100, "Grabación completa");
+          setDeckState("ready", 100, "Descarga completa");
           es.close();
           activeEventSource = null;
           downloadBtn.disabled = false;
@@ -439,7 +510,7 @@ import CassetteDeck from "../components/CassetteDeck.astro";
       };
     } catch (err) {
       downloadBtn.disabled = false;
-      showError(err instanceof Error ? err.message : "Error al descargar");
+      showError(formatError(err));
     }
   });
 
@@ -447,152 +518,165 @@ import CassetteDeck from "../components/CassetteDeck.astro";
 </script>
 
 <style>
-  .container {
-    position: relative;
-    z-index: 1;
-    max-width: 820px;
+  .shell {
+    max-width: 720px;
     margin: 0 auto;
-    padding: 40px 20px 80px;
+    padding: 44px 20px 84px;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 20px;
   }
 
-  .hero {
-    text-align: center;
+  .topbar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
-  .hero-badge {
-    display: inline-block;
-    font-size: 0.72rem;
-    letter-spacing: 0.14em;
-    color: var(--amber);
-    border: 1px solid rgba(255, 176, 0, 0.35);
-    background: rgba(255, 176, 0, 0.08);
-    padding: 5px 12px;
-    border-radius: 999px;
-    margin-bottom: 12px;
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .mark-square {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--accent);
+    flex-shrink: 0;
   }
 
   h1 {
     margin: 0;
-    font-size: clamp(2.4rem, 6vw, 3.6rem);
-    letter-spacing: -0.04em;
-    line-height: 1;
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
   }
 
-  .subtitle {
-    margin: 10px auto 0;
-    max-width: 560px;
-    color: var(--muted);
-    font-size: 0.98rem;
-    line-height: 1.5;
+  .tagline {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 0.96rem;
+    line-height: 1.45;
   }
 
   .url-form {
     display: flex;
-    gap: 10px;
+    gap: 8px;
   }
 
-  .input-wrap {
+  .input-frame {
     flex: 1;
     display: flex;
     align-items: center;
+    gap: 4px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: 14px;
-    padding: 6px 8px 6px 14px;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    border-radius: 12px;
+    padding: 5px 6px 5px 14px;
+    transition: border-color 160ms var(--ease-out);
   }
 
-  .input-wrap:focus-within {
-    border-color: var(--amber);
-    box-shadow: 0 0 0 3px var(--amber-glow);
+  .input-frame:focus-within {
+    border-color: var(--ink);
   }
 
-  .input-wrap input {
+  .input-frame input {
     flex: 1;
-    background: transparent;
     border: none;
-    color: var(--text);
-    font-size: 0.96rem;
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.94rem;
     outline: none;
     min-width: 0;
   }
 
-  .btn-ghost {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid var(--border);
-    color: var(--text);
-    border-radius: 9px;
-    padding: 7px 12px;
-    font-size: 0.82rem;
-    cursor: pointer;
-    transition: background 0.2s ease;
+  .input-frame input::placeholder {
+    color: var(--ink-faint);
   }
 
-  .btn-ghost:hover {
-    background: rgba(255, 255, 255, 0.12);
-  }
-
-  .btn-primary,
-  .btn-record {
+  .btn-icon {
+    width: 26px;
+    height: 26px;
     border: none;
-    border-radius: 14px;
-    padding: 14px 22px;
-    font-weight: 700;
-    font-size: 0.95rem;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 1.15rem;
+    line-height: 1;
+    border-radius: 6px;
     cursor: pointer;
-    background: linear-gradient(135deg, var(--amber), #ff8800);
-    color: #111;
-    transition: transform 0.15s ease, filter 0.2s ease;
+    display: grid;
+    place-items: center;
+    transition: background-color 140ms ease, color 140ms ease;
   }
 
-  .btn-primary:hover,
-  .btn-record:hover {
-    filter: brightness(1.06);
-    transform: translateY(-1px);
+  .btn-icon:hover {
+    background: var(--surface-subtle);
+    color: var(--ink);
   }
 
-  .btn-primary:disabled,
-  .btn-record:disabled {
+  .btn-submit:active,
+  .btn-download:active {
+    transform: scale(0.97);
+  }
+
+  .btn-submit {
+    border: 1px solid var(--ink);
+    background: var(--ink);
+    color: var(--surface);
+    border-radius: 12px;
+    padding: 12px 20px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 140ms var(--ease-out), opacity 140ms ease;
+  }
+
+  .btn-submit:hover {
+    opacity: 0.9;
+  }
+
+  .btn-submit:disabled,
+  .btn-download:disabled {
     opacity: 0.55;
     cursor: wait;
     transform: none;
   }
 
   .error-banner {
-    margin: 0;
-    padding: 12px 16px;
-    border-radius: 12px;
-    background: rgba(255, 77, 77, 0.14);
-    border: 1px solid rgba(255, 77, 77, 0.45);
-    color: #ffb3b3;
-    font-size: 0.9rem;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--danger-soft);
+    border: 1px solid rgba(220, 38, 38, 0.25);
+    color: var(--danger);
+    font-size: 0.88rem;
+    line-height: 1.4;
   }
 
   .preview-card {
     background: var(--surface);
     border: 1px solid var(--border-strong);
-    border-radius: 18px;
-    padding: 20px;
+    border-radius: 16px;
+    padding: 18px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    animation: slide-up 0.28s ease-out;
+    gap: 18px;
+    animation: card-enter 220ms var(--ease-out);
   }
 
-  .preview-header {
+  .preview-top {
     display: flex;
-    gap: 18px;
+    gap: 16px;
     align-items: center;
   }
 
-  .preview-header img {
-    width: 170px;
+  .preview-top img {
+    width: 148px;
     aspect-ratio: 16 / 9;
     object-fit: cover;
-    border-radius: 12px;
+    border-radius: 10px;
     border: 1px solid var(--border);
     flex-shrink: 0;
   }
@@ -601,140 +685,208 @@ import CassetteDeck from "../components/CassetteDeck.astro";
     min-width: 0;
   }
 
-  .meta-platform {
-    font-size: 0.7rem;
-    color: var(--amber);
-    letter-spacing: 0.12em;
+  .meta-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--accent);
+    margin-bottom: 4px;
   }
 
   .preview-meta h2 {
-    margin: 4px 0 6px;
-    font-size: 1.15rem;
+    margin: 0 0 4px;
+    font-size: 1.06rem;
+    font-weight: 600;
     line-height: 1.3;
   }
 
-  .meta-author,
-  .meta-duration {
+  .meta-author {
     margin: 0;
-    color: var(--muted);
+    color: var(--ink-muted);
     font-size: 0.85rem;
   }
 
-  .options-header {
+  .options-bar {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
     margin-bottom: 12px;
-    font-size: 0.74rem;
-    color: var(--muted);
   }
 
-  .default-hint {
-    color: var(--mint);
+  .kind-tabs {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    width: 240px;
+  }
+
+  .kind-indicator {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    bottom: 3px;
+    width: calc((100% - 6px) / 3);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    box-shadow: 0 1px 2px rgba(22, 22, 20, 0.06);
+    transition: transform 200ms var(--ease-out);
+    pointer-events: none;
+  }
+
+  .kind-tab {
+    position: relative;
+    z-index: 1;
+    border: none;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 6px 8px;
+    cursor: pointer;
+    transition: color 150ms ease;
+  }
+
+  .kind-tab.active {
+    color: var(--ink);
+  }
+
+  .default-note {
+    font-size: 0.72rem;
+    color: var(--ok);
   }
 
   .options-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+    gap: 8px;
   }
 
   :global(.option-card) {
     text-align: left;
-    background: var(--surface-2);
+    background: var(--bg);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 12px;
-    color: var(--text);
+    border-radius: 10px;
+    padding: 11px 12px;
+    color: var(--ink);
     cursor: pointer;
-    transition: border-color 0.2s ease, transform 0.15s ease, background 0.2s ease;
+    transition: transform 140ms var(--ease-out), border-color 140ms ease, background-color 140ms ease;
   }
 
   :global(.option-card:hover) {
     border-color: var(--border-strong);
-    transform: translateY(-1px);
+  }
+
+  :global(.option-card:active) {
+    transform: scale(0.98);
   }
 
   :global(.option-card.selected) {
-    border-color: var(--amber);
-    background: rgba(255, 176, 0, 0.1);
+    border-color: var(--ink);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--ink);
   }
 
-  :global(.option-top) {
+  :global(.option-head) {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 6px;
-    margin-bottom: 6px;
+    margin-bottom: 5px;
   }
 
-  :global(.option-kind) {
-    font-size: 0.68rem;
-    color: var(--muted);
+  :global(.option-ext) {
+    font-size: 0.67rem;
+    color: var(--ink-muted);
   }
 
-  :global(.option-badge) {
+  :global(.option-default) {
     font-size: 0.62rem;
     padding: 2px 6px;
-    border-radius: 999px;
-    background: rgba(44, 230, 155, 0.16);
-    color: var(--mint);
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
   }
 
   :global(.option-label) {
     font-weight: 600;
-    font-size: 0.92rem;
-    margin-bottom: 3px;
+    font-size: 0.88rem;
+    margin-bottom: 2px;
   }
 
   :global(.option-desc) {
-    font-size: 0.76rem;
-    color: var(--muted);
+    font-size: 0.75rem;
+    color: var(--ink-muted);
     line-height: 1.35;
   }
 
-  .download-actions {
+  .actions-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
   }
 
-  .btn-save {
-    color: var(--mint);
-    font-size: 0.9rem;
+  .btn-download {
+    border: none;
+    background: var(--accent);
+    color: #ffffff;
+    border-radius: 11px;
+    padding: 12px 20px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 140ms var(--ease-out), opacity 140ms ease;
+  }
+
+  .btn-download:hover {
+    opacity: 0.92;
+  }
+
+  .btn-resave {
+    color: var(--ok);
+    font-size: 0.86rem;
     font-weight: 600;
     text-decoration: none;
-    padding: 12px 16px;
-    border-radius: 12px;
-    border: 1px solid rgba(44, 230, 155, 0.45);
-    background: rgba(44, 230, 155, 0.08);
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(21, 128, 61, 0.35);
+    background: var(--ok-soft);
   }
 
   .history-section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
-  .history-header {
+  .history-bar {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 0.75rem;
-    color: var(--muted);
+    font-size: 0.72rem;
+    color: var(--ink-muted);
   }
 
-  .btn-text {
+  .btn-clear {
     background: none;
     border: none;
-    color: var(--muted);
+    color: var(--ink-muted);
     cursor: pointer;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
+    padding: 2px 4px;
   }
 
-  .btn-text:hover {
-    color: var(--text);
+  .btn-clear:hover {
+    color: var(--ink);
   }
 
   .history-list {
@@ -745,29 +897,50 @@ import CassetteDeck from "../components/CassetteDeck.astro";
 
   :global(.history-item) {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
+    gap: 10px;
     text-align: left;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 10px 12px;
-    color: var(--text);
+    padding: 8px 10px;
+    color: var(--ink);
     cursor: pointer;
-    transition: border-color 0.2s ease;
+    transition: transform 140ms var(--ease-out), border-color 140ms ease;
   }
 
   :global(.history-item:hover) {
-    border-color: var(--amber);
+    border-color: var(--border-strong);
+  }
+
+  :global(.history-item:active) {
+    transform: scale(0.98);
+  }
+
+  :global(.history-thumb) {
+    width: 44px;
+    height: 26px;
+    object-fit: cover;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  :global(.history-copy) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
   }
 
   :global(.history-plat) {
-    font-size: 0.66rem;
-    color: var(--amber);
+    font-size: 0.63rem;
+    color: var(--accent);
   }
 
   :global(.history-title) {
-    font-size: 0.84rem;
+    font-size: 0.82rem;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -777,26 +950,26 @@ import CassetteDeck from "../components/CassetteDeck.astro";
     font-family: var(--font-mono);
   }
 
-  @keyframes slide-up {
+  @keyframes card-enter {
     from {
       opacity: 0;
-      transform: translateY(10px);
+      transform: translateY(8px) scale(0.985);
     }
     to {
       opacity: 1;
-      transform: translateY(0);
+      transform: translateY(0) scale(1);
     }
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 600px) {
     .url-form {
       flex-direction: column;
     }
-    .preview-header {
+    .preview-top {
       flex-direction: column;
       align-items: flex-start;
     }
-    .preview-header img {
+    .preview-top img {
       width: 100%;
     }
   }

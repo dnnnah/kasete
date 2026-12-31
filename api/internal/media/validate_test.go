@@ -72,3 +72,15 @@ func TestValidateMediaURL(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkValidateMediaURL(b *testing.B) {
+	urls := []string{
+		"https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+		"https://vm.tiktok.com/ZM123456/",
+		"https://www.instagram.com/reel/C123456789/",
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, _, _ = ValidateMediaURL(urls[i%len(urls)])
+	}
+}

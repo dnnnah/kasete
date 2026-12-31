@@ -373,9 +373,14 @@ func buildYTDLPArgs(mediaURL string, preset media.PresetID, jobDir, cookiesPath 
 		"--no-warnings",
 		"--newline",
 		"--restrict-filenames",
+		"--concurrent-fragments", "4",
+		"--http-chunk-size", "10M",
+		"--retries", "3",
+		"--fragment-retries", "3",
 		"--progress-template", "download:kasete:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
 		"-o", outputTemplate,
 	}
+	args = append(args, media.JSRuntimeArgs()...)
 
 	if cookiesPath != "" {
 		args = append(args, "--cookies", cookiesPath)
@@ -383,19 +388,19 @@ func buildYTDLPArgs(mediaURL string, preset media.PresetID, jobDir, cookiesPath 
 
 	switch preset {
 	case media.PresetBestVideo:
-		args = append(args, "-f", "bv*+ba/b", "--merge-output-format", "mp4")
+		args = append(args, "-f", "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b[ext=mp4]/b", "--merge-output-format", "mp4")
 	case media.Preset1080p:
-		args = append(args, "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4")
+		args = append(args, "-f", "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4")
 	case media.Preset720p:
-		args = append(args, "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4")
+		args = append(args, "-f", "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4")
 	case media.Preset480p:
-		args = append(args, "-f", "bv*[height<=480]+ba/b[height<=480]/b", "--merge-output-format", "mp4")
+		args = append(args, "-f", "bv*[height<=480][ext=mp4]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480]/b", "--merge-output-format", "mp4")
 	case media.PresetMP3_320:
-		args = append(args, "-x", "--audio-format", "mp3", "--audio-quality", "320K")
+		args = append(args, "-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "320K")
 	case media.PresetMP3_192:
-		args = append(args, "-x", "--audio-format", "mp3", "--audio-quality", "192K")
+		args = append(args, "-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "192K")
 	case media.PresetM4A:
-		args = append(args, "-x", "--audio-format", "m4a", "--audio-quality", "0")
+		args = append(args, "-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a", "--audio-quality", "0")
 	case media.PresetThumbnail:
 		args = append(args, "--write-thumbnail", "--convert-thumbnails", "jpg", "--skip-download")
 	}

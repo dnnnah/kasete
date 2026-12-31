@@ -42,3 +42,18 @@ func TestBuildYTDLPArgsPresets(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkParseProgressLine(b *testing.B) {
+	line := "kasete: 42.5%|3.12MiB/s|00:08"
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, _, _, _ = parseProgressLine(line)
+	}
+}
+
+func BenchmarkBuildYTDLPArgs(b *testing.B) {
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = buildYTDLPArgs("https://youtu.be/dQw4w9WgXcQ", media.PresetBestVideo, "/tmp/job1", "")
+	}
+}

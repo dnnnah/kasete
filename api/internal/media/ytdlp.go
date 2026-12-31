@@ -141,6 +141,18 @@ func DefaultOptions(maxHeight int, hasThumbnail bool) []DownloadOption {
 	return opts
 }
 
+// JSRuntimeArgs returns yt-dlp flags to enable an available JavaScript runtime (deno or node)
+// so YouTube signature/n-challenge extraction succeeds without 403 errors.
+func JSRuntimeArgs() []string {
+	if p, err := exec.LookPath("deno"); err == nil {
+		return []string{"--js-runtimes", "deno:" + p}
+	}
+	if p, err := exec.LookPath("node"); err == nil {
+		return []string{"--js-runtimes", "node:" + p}
+	}
+	return nil
+}
+
 // FetchInfo queries yt-dlp for metadata without downloading the media.
 func FetchInfo(ctx context.Context, mediaURL string, platform Platform, cookiesPath string) (*Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -152,6 +164,7 @@ func FetchInfo(ctx context.Context, mediaURL string, platform Platform, cookiesP
 		"--no-warnings",
 		"--skip-download",
 	}
+	args = append(args, JSRuntimeArgs()...)
 	if cookiesPath != "" {
 		args = append(args, "--cookies", cookiesPath)
 	}
