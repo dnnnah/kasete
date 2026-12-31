@@ -15,7 +15,7 @@ COPY api/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /kasete-server ./cmd/server
 
 # Stage 3: Minimal runtime with ffmpeg + yt-dlp
-FROM alpine:3.21
+FROM alpine:3.25
 RUN apk add --no-cache \
     ca-certificates \
     curl \
