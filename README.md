@@ -2,6 +2,8 @@
 
 > Descargador web de video y audio para **YouTube**, **TikTok** e **Instagram**, impulsado por **Go**, **Astro**, **Bun**, **`yt-dlp`** y **`ffmpeg`**.
 
+![Vista previa de kasete](docs/preview.png)
+
 ## Características
 
 - **Multi-plataforma:** Soporte para enlaces de YouTube (`youtube.com`, `youtu.be`, `music.youtube.com`), TikTok (`tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`) e Instagram (`instagram.com`).
