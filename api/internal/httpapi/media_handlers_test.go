@@ -146,4 +146,15 @@ func TestUploadListGetAndSearchFlow(t *testing.T) {
 	if got := streamRec.Body.String(); got != "ID3f" {
 		t.Fatalf("expected partial bytes 'ID3f', got %q", got)
 	}
+
+	// 9. Delete media removes DB record and uploaded file
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/media/"+created.ID, nil)
+	delRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(delRec, delReq)
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on delete, got %d", delRec.Code)
+	}
+	if _, err := os.Stat(created.FilePath); !os.IsNotExist(err) {
+		t.Fatalf("expected uploaded file to be removed")
+	}
 }

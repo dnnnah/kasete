@@ -83,6 +83,9 @@ import Layout from "../layouts/Layout.astro";
           <a class="btn-export mono" id="export-srt" href="#" download>.srt</a>
           <a class="btn-export mono" id="export-vtt" href="#" download>.vtt</a>
           <a class="btn-export mono" id="export-json" href="#" download>JSON</a>
+          <button type="button" class="btn-export btn-danger mono" id="delete-active-btn" hidden>
+            Eliminar
+          </button>
         </div>
       </div>
 
@@ -148,6 +151,7 @@ import Layout from "../layouts/Layout.astro";
   const exportVtt = document.getElementById("export-vtt") as HTMLAnchorElement;
   const exportJson = document.getElementById("export-json") as HTMLAnchorElement;
   const transcribeActiveBtn = document.getElementById("transcribe-active-btn") as HTMLButtonElement;
+  const deleteActiveBtn = document.getElementById("delete-active-btn") as HTMLButtonElement;
 
   let activePlayer: HTMLMediaElement | null = null;
   let activeMediaId = "";
@@ -246,6 +250,7 @@ import Layout from "../layouts/Layout.astro";
     activeStatusEl.textContent = `${item.status.toUpperCase()}${item.language ? ` · ${item.language.toUpperCase()}` : ""}`;
     activeTitleEl.textContent = item.title;
     transcribeActiveBtn.hidden = isDemo || segments.length > 0;
+    deleteActiveBtn.hidden = isDemo;
 
     const ext = (item.filename || item.source || "").toLowerCase();
     const isVideo = ext.endsWith(".mp4") || ext.endsWith(".mkv");
@@ -325,7 +330,9 @@ import Layout from "../layouts/Layout.astro";
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "lib-chip";
-        chip.textContent = `${item.title} (${item.status})`;
+        chip.dataset.status = item.status;
+        chip.innerHTML = `<span class="status-dot" aria-hidden="true"></span><span class="lib-name"></span><span class="lib-badge mono">${item.status}</span>`;
+        (chip.querySelector(".lib-name") as HTMLElement).textContent = item.title;
         chip.addEventListener("click", () => void loadMediaDetail(item.id));
         libraryListEl.appendChild(chip);
       }
@@ -415,6 +422,23 @@ import Layout from "../layouts/Layout.astro";
   refreshLibraryBtn.addEventListener("click", () => void loadLibrary());
   statusFilter.addEventListener("change", () => void loadLibrary());
 
+  deleteActiveBtn.addEventListener("click", async () => {
+    if (!activeMediaId) return;
+    deleteActiveBtn.disabled = true;
+    try {
+      const res = await fetch(`/api/media/${encodeURIComponent(activeMediaId)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        playerPanel.hidden = true;
+        activeMediaId = "";
+        await loadLibrary();
+      }
+    } finally {
+      deleteActiveBtn.disabled = false;
+    }
+  });
+
   const params = new URLSearchParams(window.location.search);
   if (params.get("demo") === "1") {
     const demoItem: MediaItem = {
@@ -490,6 +514,7 @@ import Layout from "../layouts/Layout.astro";
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: 14px;
+    align-items: start;
   }
 
   .panel {
@@ -553,7 +578,14 @@ import Layout from "../layouts/Layout.astro";
     cursor: pointer;
   }
 
-  .library-chips,
+  .library-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 210px;
+    overflow-y: auto;
+  }
+
   .export-bar,
   .ai-chapters,
   .ai-concepts {
@@ -562,7 +594,55 @@ import Layout from "../layouts/Layout.astro";
     gap: 8px;
   }
 
-  .lib-chip,
+  .lib-chip {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .lib-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lib-badge {
+    font-size: 10px;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ink-faint);
+    flex-shrink: 0;
+  }
+
+  .lib-chip[data-status="ready"] .status-dot {
+    background: var(--ok);
+  }
+
+  .lib-chip[data-status="error"] .status-dot {
+    background: var(--danger);
+  }
+
+  .lib-chip[data-status="transcribing"] .status-dot {
+    background: var(--accent);
+  }
+
   .btn-export,
   .chapter-chip {
     padding: 6px 10px;
@@ -574,6 +654,11 @@ import Layout from "../layouts/Layout.astro";
     text-decoration: none;
     cursor: pointer;
     text-align: left;
+  }
+
+  .btn-danger {
+    color: var(--danger);
+    border-color: rgba(220, 38, 38, 0.35);
   }
 
   .player-top h2 {
@@ -623,7 +708,9 @@ import Layout from "../layouts/Layout.astro";
   }
 
   .seg-btn {
+    width: 100%;
     display: flex;
+    justify-content: flex-start;
     gap: 10px;
     align-items: baseline;
     text-align: left;
@@ -633,6 +720,12 @@ import Layout from "../layouts/Layout.astro";
     background: var(--bg);
     color: var(--ink);
     cursor: pointer;
+  }
+
+  .seg-text {
+    flex: 1;
+    text-align: left;
+    line-height: 1.4;
   }
 
   .seg-btn.active {

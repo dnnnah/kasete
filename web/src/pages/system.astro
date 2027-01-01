@@ -11,11 +11,11 @@ import Layout from "../layouts/Layout.astro";
 
     <section class="panel" aria-label="Estado del servicio">
       <div class="row-between">
-        <span class="panel-label mono">HEALTHCHECK (/health)</span>
+        <span class="panel-label mono">HEALTHCHECK (/api/health)</span>
         <button type="button" class="btn-ghost mono" id="refresh-health-btn">Refrescar</button>
       </div>
       <div class="health-grid" id="health-grid">
-        <span class="muted mono">Consultando /health...</span>
+        <span class="muted mono">Consultando /api/health...</span>
       </div>
     </section>
 
@@ -28,20 +28,37 @@ import Layout from "../layouts/Layout.astro";
       </div>
     </section>
 
-    <section class="panel" aria-label="Configuración MCP para agentes">
-      <span class="panel-label mono">SERVIDOR MCP (CLAUDE / CURSOR / VS CODE)</span>
-      <p class="desc">Conecta tu agente de IA local usando el transporte stdio en <code>mcp/src/index.ts</code>.</p>
-      <pre class="code-block mono"><code>{`{
-  "mcpServers": {
-    "kasete": {
-      "command": "bun",
-      "args": ["run", "mcp/src/index.ts"],
-      "env": {
-        "KASETE_API_URL": "http://localhost:8080"
-      }
-    }
-  }
-}`}</code></pre>
+    <section class="panel" aria-label="Configuración MCP por agente">
+      <div class="row-between">
+        <span class="panel-label mono">SERVIDOR MCP (STDIO · BUN)</span>
+        <button type="button" class="btn-ghost mono" id="copy-mcp-btn">Copiar configuración</button>
+      </div>
+      <p class="desc">
+        El servidor MCP corre sobre <code>stdio</code> en <code>mcp/src/index.ts</code>. Elige tu cliente y reemplaza <code>/ruta/a/kasete</code> por la ruta local de tu repositorio:
+      </p>
+
+      <div class="agent-tabs" role="tablist" aria-label="Cliente MCP">
+        <button type="button" class="agent-tab active" data-agent="claude" role="tab" aria-selected="true">
+          Claude Desktop / Cursor / Antigravity
+        </button>
+        <button type="button" class="agent-tab" data-agent="vscode" role="tab" aria-selected="false">
+          VS Code (.vscode/mcp.json)
+        </button>
+        <button type="button" class="agent-tab" data-agent="cli" role="tab" aria-selected="false">
+          Claude Code (CLI)
+        </button>
+      </div>
+
+      <pre class="code-block mono"><code id="mcp-config-code"></code></pre>
+
+      <div class="tools-grid" aria-label="Herramientas MCP disponibles">
+        <div class="tool-item"><code>list_media</code><span>Lista archivos y su estado en SQLite</span></div>
+        <div class="tool-item"><code>get_transcript</code><span>Devuelve transcripción (json, md, srt, vtt)</span></div>
+        <div class="tool-item"><code>search_media</code><span>Búsqueda FTS5 en toda la biblioteca</span></div>
+        <div class="tool-item"><code>get_summary</code><span>Resumen y capítulos (si IA fue ejecutada)</span></div>
+        <div class="tool-item"><code>enqueue_media</code><span>Encola URL o archivo local para procesar</span></div>
+        <div class="tool-item"><code>export_clip_notes</code><span>Exporta notas Markdown entre dos segundos</span></div>
+      </div>
     </section>
   </main>
 </Layout>
@@ -49,10 +66,75 @@ import Layout from "../layouts/Layout.astro";
 <script>
   const healthGrid = document.getElementById("health-grid") as HTMLElement;
   const refreshBtn = document.getElementById("refresh-health-btn") as HTMLButtonElement;
+  const codeEl = document.getElementById("mcp-config-code") as HTMLElement;
+  const copyBtn = document.getElementById("copy-mcp-btn") as HTMLButtonElement;
+  const agentTabs = document.querySelectorAll<HTMLButtonElement>(".agent-tab");
+
+  const snippets: Record<string, string> = {
+    claude: JSON.stringify(
+      {
+        mcpServers: {
+          kasete: {
+            command: "bun",
+            args: ["run", "/ruta/a/kasete/mcp/src/index.ts"],
+            env: {
+              KASETE_API_URL: "http://localhost:8080",
+            },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    vscode: JSON.stringify(
+      {
+        servers: {
+          kasete: {
+            type: "stdio",
+            command: "bun",
+            args: ["run", "/ruta/a/kasete/mcp/src/index.ts"],
+            env: {
+              KASETE_API_URL: "http://localhost:8080",
+            },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    cli: `claude mcp add kasete -e KASETE_API_URL=http://localhost:8080 -- bun run /ruta/a/kasete/mcp/src/index.ts`,
+  };
+
+  let activeAgent = "claude";
+  function renderSnippet(agent: string) {
+    activeAgent = agent;
+    codeEl.textContent = snippets[agent] ?? snippets.claude;
+    agentTabs.forEach((tab) => {
+      const isSelected = tab.dataset.agent === agent;
+      tab.classList.toggle("active", isSelected);
+      tab.setAttribute("aria-selected", String(isSelected));
+    });
+  }
+
+  agentTabs.forEach((tab) => {
+    tab.addEventListener("click", () => renderSnippet(tab.dataset.agent || "claude"));
+  });
+
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(snippets[activeAgent] ?? "");
+      copyBtn.textContent = "Copiado";
+      window.setTimeout(() => {
+        copyBtn.textContent = "Copiar configuración";
+      }, 1500);
+    } catch {
+      copyBtn.textContent = "Copia manual";
+    }
+  });
 
   async function loadHealth() {
     try {
-      const res = await fetch("/health");
+      const res = await fetch("/api/health");
       if (!res.ok) throw new Error();
       const data = (await res.json()) as {
         status: string;
@@ -75,11 +157,12 @@ import Layout from "../layouts/Layout.astro";
         healthGrid.appendChild(badge);
       }
     } catch {
-      healthGrid.innerHTML = `<span class="muted mono">No se pudo conectar con /health (asegúrate de correr make dev).</span>`;
+      healthGrid.innerHTML = `<span class="muted mono">No se pudo conectar con /api/health (asegúrate de correr make dev).</span>`;
     }
   }
 
   refreshBtn.addEventListener("click", () => void loadHealth());
+  renderSnippet("claude");
   void loadHealth();
 </script>
 
@@ -120,6 +203,8 @@ import Layout from "../layouts/Layout.astro";
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
   }
 
   .panel-label {
@@ -135,7 +220,8 @@ import Layout from "../layouts/Layout.astro";
   }
 
   .health-grid,
-  .links-row {
+  .links-row,
+  .agent-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -143,7 +229,8 @@ import Layout from "../layouts/Layout.astro";
 
   .dep-badge,
   .btn-link,
-  .btn-ghost {
+  .btn-ghost,
+  .agent-tab {
     padding: 6px 10px;
     border: 1px solid var(--border-strong);
     border-radius: 8px;
@@ -152,6 +239,12 @@ import Layout from "../layouts/Layout.astro";
     font-size: 12px;
     text-decoration: none;
     cursor: pointer;
+  }
+
+  .agent-tab.active {
+    background: var(--ink);
+    color: var(--surface);
+    border-color: var(--ink);
   }
 
   .dep-badge[data-ok="true"] {
@@ -167,6 +260,27 @@ import Layout from "../layouts/Layout.astro";
     border: 1px solid var(--border);
     font-size: 12px;
     overflow-x: auto;
+  }
+
+  .tools-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 8px;
+  }
+
+  .tool-item {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12px;
+  }
+
+  .tool-item span {
+    color: var(--ink-muted);
   }
 
   .muted {

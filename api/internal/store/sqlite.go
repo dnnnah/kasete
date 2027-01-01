@@ -205,6 +205,13 @@ FROM media_items WHERE id = ?;
 	return item, true, nil
 }
 
+// DeleteMedia removes a media item and its FTS5/segment entries.
+func (s *Store) DeleteMedia(ctx context.Context, id string) error {
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM transcript_fts WHERE media_id = ?;`, id)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM media_items WHERE id = ?;`, id)
+	return err
+}
+
 // ListMedia lists media items, optionally filtered by status.
 func (s *Store) ListMedia(ctx context.Context, status string, limit int) ([]MediaItem, error) {
 	if limit <= 0 || limit > 100 {
