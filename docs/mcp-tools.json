@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "server": {
+    "name": "kasete-mcp",
+    "version": "0.1.0",
+    "description": "Servidor MCP local-first para buscar, citar y analizar la biblioteca multimedia de Kasete.",
+    "transport": ["stdio", "streamable-http"],
+    "apiBaseUrlEnv": "KASETE_API_URL"
+  },
+  "tools": [
+    {
+      "name": "list_media",
+      "description": "Lista elementos multimedia procesados y su estado actual en Kasete.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["queued", "downloading", "extracting_audio", "transcribing", "analyzing", "ready", "error"],
+            "description": "Filtrar elementos por estado del job."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20,
+            "description": "Cantidad máxima de elementos a devolver."
+          }
+        }
+      }
+    },
+    {
+      "name": "get_transcript",
+      "description": "Devuelve la transcripción completa con timestamps de un elemento multimedia.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mediaId"],
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Identificador único del recurso multimedia."
+          },
+          "format": {
+            "type": "string",
+            "enum": ["json", "markdown", "srt", "vtt"],
+            "default": "json",
+            "description": "Formato de salida de la transcripción."
+          }
+        }
+      }
+    },
+    {
+      "name": "search_media",
+      "description": "Realiza búsqueda de texto completo (SQLite FTS5) dentro de las transcripciones.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query"],
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Palabra o frase a buscar en los segmentos."
+          },
+          "mediaId": {
+            "type": "string",
+            "description": "Opcional: limitar la búsqueda a un recurso específico."
+          }
+        }
+      }
+    },
+    {
+      "name": "get_summary",
+      "description": "Devuelve resumen ejecutivo, capítulos y conceptos clave (si la capa de IA fue ejecutada).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mediaId"],
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Identificador único del recurso multimedia."
+          }
+        }
+      }
+    },
+    {
+      "name": "enqueue_media",
+      "description": "Encola una URL soportada o ruta de archivo local para descarga y transcripción.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source"],
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "URL multimedia o ruta local del archivo."
+          },
+          "language": {
+            "type": "string",
+            "description": "Código de idioma ISO-639-1 opcional (ej. es, en)."
+          },
+          "enableAI": {
+            "type": "boolean",
+            "default": false,
+            "description": "Activa el análisis opcional con Ollama para este job."
+          }
+        }
+      }
+    },
+    {
+      "name": "export_clip_notes",
+      "description": "Exporta un fragmento en Markdown con citas y timestamps entre dos segundos dados.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mediaId", "startSec", "endSec"],
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startSec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "endSec": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  ]
+}

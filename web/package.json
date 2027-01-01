@@ -9,5 +9,9 @@
   },
   "dependencies": {
     "astro": "^5.7.0"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "happy-dom": "^21.0.4"
   }
 }
