@@ -48,14 +48,12 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		args = append(args, "--enable-ai")
 	}
 
-	pythonBin := os.Getenv("KASETE_PYTHON")
-	if strings.TrimSpace(pythonBin) == "" {
-		pythonBin = "python3"
-	}
+	workerDir := resolveWorkerDir()
+	pythonBin := resolvePythonBin(workerDir)
 
 	cmd := exec.CommandContext(ctx, pythonBin, args...)
-	if dir := resolveWorkerDir(); dir != "" {
-		cmd.Dir = dir
+	if workerDir != "" {
+		cmd.Dir = workerDir
 	}
 
 	var stdout, stderr bytes.Buffer
@@ -74,6 +72,23 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		res.SummaryJSON = string(res.Summary)
 	}
 	return res, nil
+}
+
+func resolvePythonBin(workerDir string) string {
+	if env := strings.TrimSpace(os.Getenv("KASETE_PYTHON")); env != "" {
+		return env
+	}
+	if workerDir != "" {
+		for _, venvPy := range []string{
+			filepath.Join(workerDir, ".venv", "bin", "python3"),
+			filepath.Join(workerDir, ".venv", "Scripts", "python.exe"),
+		} {
+			if _, err := os.Stat(venvPy); err == nil {
+				return venvPy
+			}
+		}
+	}
+	return "python3"
 }
 
 func resolveWorkerDir() string {

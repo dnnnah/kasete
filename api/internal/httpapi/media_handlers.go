@@ -348,6 +348,35 @@ func (s *Server) handleStreamMedia(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, item.FilePath)
 }
 
+func (s *Server) handleDeleteMedia(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		writeError(w, http.StatusServiceUnavailable, "almacenamiento SQLite no disponible")
+		return
+	}
+
+	id := r.PathValue("id")
+	item, ok, err := s.store.GetMedia(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "error al consultar recurso")
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, "recurso no encontrado")
+		return
+	}
+
+	if err := s.store.DeleteMedia(r.Context(), id); err != nil {
+		writeError(w, http.StatusInternalServerError, "no se pudo eliminar el recurso")
+		return
+	}
+
+	if item.SourceType == "upload" && item.FilePath != "" {
+		_ = os.Remove(item.FilePath)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"deleted": id})
+}
+
 func newMediaID() string {
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {

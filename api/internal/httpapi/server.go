@@ -58,6 +58,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/upload", s.handleUpload)
 	s.mux.HandleFunc("GET /api/media", s.handleListMedia)
 	s.mux.HandleFunc("GET /api/media/{id}", s.handleGetMedia)
+	s.mux.HandleFunc("DELETE /api/media/{id}", s.handleDeleteMedia)
 	s.mux.HandleFunc("POST /api/media/{id}/process", s.handleProcessMedia)
 	s.mux.HandleFunc("GET /api/media/{id}/export", s.handleExportMedia)
 	s.mux.HandleFunc("GET /api/media/{id}/stream", s.handleStreamMedia)
@@ -66,10 +67,18 @@ func (s *Server) routes() {
 	if s.cfg.StaticDir != "" {
 		fs := http.FileServer(http.Dir(s.cfg.StaticDir))
 		s.mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-			target := filepath.Join(s.cfg.StaticDir, filepath.Clean(r.URL.Path))
-			if info, err := os.Stat(target); err == nil && !info.IsDir() {
-				fs.ServeHTTP(w, r)
-				return
+			clean := filepath.Clean(r.URL.Path)
+			target := filepath.Join(s.cfg.StaticDir, clean)
+			if info, err := os.Stat(target); err == nil {
+				if !info.IsDir() {
+					fs.ServeHTTP(w, r)
+					return
+				}
+				idx := filepath.Join(target, "index.html")
+				if _, err := os.Stat(idx); err == nil {
+					http.ServeFile(w, r, idx)
+					return
+				}
 			}
 			http.ServeFile(w, r, filepath.Join(s.cfg.StaticDir, "index.html"))
 		})
@@ -273,7 +282,7 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 		if origin != "" && s.isOriginAllowed(origin) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 		}
 		if r.Method == http.MethodOptions {

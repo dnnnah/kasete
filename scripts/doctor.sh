@@ -35,7 +35,15 @@ else
   printf "[WARN] %-10s ni deno ni node encontrados (recomendado para YouTube 403)\n" "js-runtime"
 fi
 
-check_cmd python3 optional "Necesario solo para futuro worker/"
+check_cmd python3 optional "Necesario solo para worker/"
+
+if [ -x "worker/.venv/bin/python3" ] && worker/.venv/bin/python3 -c "import faster_whisper" >/dev/null 2>&1; then
+  printf "[OK]   faster-whisper (worker/.venv)\n"
+elif command -v python3 >/dev/null 2>&1 && python3 -c "import faster_whisper" >/dev/null 2>&1; then
+  printf "[OK]   faster-whisper (python3)\n"
+else
+  printf "[WARN] faster-whisper no encontrado -> python3 -m venv worker/.venv && worker/.venv/bin/pip install -r worker/requirements.txt\n"
+fi
 
 if [ -f ".env" ]; then
   printf "[OK]   .env presente\n"
