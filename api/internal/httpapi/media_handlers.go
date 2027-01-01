@@ -1,16 +1,23 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/dnnnah/kasete/api/internal/export"
 	"github.com/dnnnah/kasete/api/internal/store"
+	"github.com/dnnnah/kasete/api/internal/worker"
 )
 
 const maxUploadBytes = 512 << 20 // 512 MiB
@@ -174,6 +181,147 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		"hits":  hits,
 		"count": len(hits),
 	})
+}
+
+type processRequest struct {
+	Model    string `json:"model"`
+	Language string `json:"language"`
+	EnableAI bool   `json:"enable_ai"`
+}
+
+func (s *Server) handleProcessMedia(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		writeError(w, http.StatusServiceUnavailable, "almacenamiento SQLite no disponible")
+		return
+	}
+
+	id := r.PathValue("id")
+	item, ok, err := s.store.GetMedia(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "error al consultar recurso")
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, "recurso no encontrado")
+		return
+	}
+	if strings.TrimSpace(item.FilePath) == "" {
+		writeError(w, http.StatusConflict, "el recurso aún no tiene archivo local asociado")
+		return
+	}
+
+	var req processRequest
+	if r.Body != nil {
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req)
+	}
+	if req.Language == "" {
+		req.Language = item.Language
+	}
+
+	item.Status = "transcribing"
+	item.Progress = 10
+	item.Error = ""
+	if err := s.store.UpsertMedia(r.Context(), item); err != nil {
+		writeError(w, http.StatusInternalServerError, "no se pudo actualizar estado")
+		return
+	}
+
+	go func(mediaItem store.MediaItem, opts worker.Options) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer cancel()
+
+		res, err := worker.Run(ctx, opts)
+		if err != nil {
+			slog.Error("worker_process_failed", "media_id", mediaItem.ID, "error", err)
+			mediaItem.Status = "error"
+			mediaItem.Error = err.Error()
+			_ = s.store.UpsertMedia(context.Background(), mediaItem)
+			return
+		}
+
+		if err := s.store.SaveSegments(context.Background(), mediaItem.ID, res.Segments); err != nil {
+			slog.Error("save_segments_failed", "media_id", mediaItem.ID, "error", err)
+			mediaItem.Status = "error"
+			mediaItem.Error = err.Error()
+			_ = s.store.UpsertMedia(context.Background(), mediaItem)
+			return
+		}
+
+		if res.Language != "" {
+			mediaItem.Language = res.Language
+		}
+		mediaItem.SummaryJSON = res.SummaryJSON
+		mediaItem.Status = "ready"
+		mediaItem.Progress = 100
+		_ = s.store.UpsertMedia(context.Background(), mediaItem)
+	}(item, worker.Options{
+		InputPath: item.FilePath,
+		Model:     req.Model,
+		Language:  req.Language,
+		EnableAI:  req.EnableAI,
+	})
+
+	writeJSON(w, http.StatusAccepted, item)
+}
+
+func (s *Server) handleExportMedia(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		writeError(w, http.StatusServiceUnavailable, "almacenamiento SQLite no disponible")
+		return
+	}
+
+	id := r.PathValue("id")
+	item, ok, err := s.store.GetMedia(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "error al consultar recurso")
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, "recurso no encontrado")
+		return
+	}
+
+	segments, err := s.store.GetSegments(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "error al consultar transcripción")
+		return
+	}
+
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+	if format == "" {
+		format = "md"
+	}
+
+	baseName := strings.TrimSuffix(filepath.Base(item.Filename), filepath.Ext(item.Filename))
+	if baseName == "" {
+		baseName = item.ID
+	}
+
+	switch format {
+	case "md", "markdown":
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, baseName))
+		_, _ = w.Write([]byte(export.ToMarkdown(item, segments)))
+	case "srt":
+		w.Header().Set("Content-Type", "application/x-subrip; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.srt"`, baseName))
+		_, _ = w.Write([]byte(export.ToSRT(segments)))
+	case "vtt":
+		w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.vtt"`, baseName))
+		_, _ = w.Write([]byte(export.ToVTT(segments)))
+	case "json":
+		raw, err := export.ToJSON(item, segments)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "error al serializar JSON")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.json"`, baseName))
+		_, _ = w.Write(raw)
+	default:
+		writeError(w, http.StatusBadRequest, "formato no soportado (usa md, srt, vtt o json)")
+	}
 }
 
 func newMediaID() string {

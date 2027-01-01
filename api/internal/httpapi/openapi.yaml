@@ -211,6 +211,41 @@ paths:
           description: Recurso y segmentos
         "404":
           description: Recurso no encontrado
+  /api/media/{id}/process:
+    post:
+      summary: Inicia el procesamiento del worker Python (FFmpeg + faster-whisper + Ollama opcional)
+      operationId: processMedia
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Procesamiento iniciado en segundo plano
+        "404":
+          description: Recurso no encontrado
+  /api/media/{id}/export:
+    get:
+      summary: Exporta la transcripción y resumen en md, srt, vtt o json
+      operationId: exportMedia
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [md, srt, vtt, json]
+      responses:
+        "200":
+          description: Archivo exportado
+        "400":
+          description: Formato no soportado
   /api/search:
     get:
       summary: Búsqueda de texto completo (SQLite FTS5) en transcripciones
