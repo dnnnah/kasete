@@ -136,6 +136,104 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/upload:
+    post:
+      summary: Sube un archivo multimedia local (.mp4, .mkv, .mp3, .wav, .m4a)
+      operationId: postUpload
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+                language:
+                  type: string
+      responses:
+        "201":
+          description: Archivo registrado en SQLite
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaItem"
+        "400":
+          description: Archivo o extensión inválida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/media:
+    get:
+      summary: Lista recursos multimedia registrados en SQLite
+      operationId: listMedia
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Lista de recursos multimedia
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, count]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MediaItem"
+                  count:
+                    type: integer
+  /api/media/{id}:
+    get:
+      summary: Obtiene detalle y segmentos de transcripción de un recurso
+      operationId: getMedia
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Recurso y segmentos
+        "404":
+          description: Recurso no encontrado
+  /api/search:
+    get:
+      summary: Búsqueda de texto completo (SQLite FTS5) en transcripciones
+      operationId: searchMedia
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: media_id
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Resultados de búsqueda FTS5
+        "400":
+          description: Consulta inválida o vacía
 components:
   schemas:
     HealthResponse:
@@ -150,12 +248,35 @@ components:
           minimum: 0
         deps:
           type: object
-          required: [yt_dlp, ffmpeg]
+          required: [yt_dlp, ffmpeg, sqlite]
           properties:
             yt_dlp:
               type: boolean
             ffmpeg:
               type: boolean
+            sqlite:
+              type: boolean
+    MediaItem:
+      type: object
+      required: [id, source_type, source, title, status, progress]
+      properties:
+        id:
+          type: string
+        source_type:
+          type: string
+          enum: [url, upload]
+        source:
+          type: string
+        title:
+          type: string
+        status:
+          type: string
+        progress:
+          type: number
+        filename:
+          type: string
+        language:
+          type: string
     InfoRequest:
       type: object
       required: [url]

@@ -13,20 +13,29 @@ import (
 
 	"github.com/dnnnah/kasete/api/internal/config"
 	"github.com/dnnnah/kasete/api/internal/jobs"
+	"github.com/dnnnah/kasete/api/internal/store"
 )
 
 func newTestServer(t *testing.T, staticDir string) *Server {
 	t.Helper()
+	tempDir := t.TempDir()
 	cfg := config.Config{
 		Port:              "8080",
-		TempDir:           t.TempDir(),
+		TempDir:           tempDir,
+		DBPath:            filepath.Join(tempDir, "test.db"),
 		StaticDir:         staticDir,
 		MaxConcurrentJobs: 2,
 		JobTTL:            10 * time.Minute,
 		AllowedOrigins:    []string{"http://localhost:4321"},
 	}
+	st, err := store.Open(cfg.DBPath)
+	if err != nil {
+		t.Fatalf("open test sqlite store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
 	mgr := jobs.NewManager(cfg.TempDir, "", cfg.MaxConcurrentJobs, cfg.JobTTL)
-	return NewServer(cfg, mgr)
+	return NewServer(cfg, mgr, st)
 }
 
 func TestHealthEndpoint(t *testing.T) {

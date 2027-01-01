@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 type Config struct {
 	Port              string
 	TempDir           string
+	DBPath            string
 	StaticDir         string
 	MaxConcurrentJobs int
 	JobTTL            time.Duration
@@ -39,9 +41,12 @@ func Load() Config {
 		}
 	}
 
+	tempDir := envString("TEMP_DIR", "/tmp/kasete")
+
 	return Config{
 		Port:              envString("PORT", "8080"),
-		TempDir:           envString("TEMP_DIR", "/tmp/kasete"),
+		TempDir:           tempDir,
+		DBPath:            envString("DB_PATH", filepath.Join(tempDir, "kasete.db")),
 		StaticDir:         strings.TrimSpace(os.Getenv("STATIC_DIR")),
 		MaxConcurrentJobs: maxJobs,
 		JobTTL:            time.Duration(ttlMinutes) * time.Minute,
