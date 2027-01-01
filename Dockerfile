@@ -30,6 +30,13 @@ RUN apk add --no-cache \
 WORKDIR /app
 COPY --from=api-builder /kasete-server /app/kasete-server
 COPY --from=web-builder /app/web/dist /app/web/dist
+COPY worker /app/worker
+
+ARG INSTALL_WHISPER=false
+RUN if [ "$INSTALL_WHISPER" = "true" ]; then \
+      apk add --no-cache py3-pip && \
+      pip3 install --no-cache-dir --break-system-packages -r /app/worker/requirements.txt; \
+    fi
 
 RUN mkdir -p /tmp/kasete && chown -R kasete:kasete /tmp/kasete /app
 USER kasete
@@ -37,6 +44,7 @@ USER kasete
 ENV PORT=8080 \
     STATIC_DIR=/app/web/dist \
     TEMP_DIR=/tmp/kasete \
+    WORKER_DIR=/app/worker \
     MAX_CONCURRENT_JOBS=3 \
     JOB_TTL_MINUTES=20
 

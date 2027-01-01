@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -44,6 +46,26 @@ func main() {
 	defer stopSignals()
 
 	manager := jobs.NewManager(cfg.TempDir, cfg.CookiesPath, cfg.MaxConcurrentJobs, cfg.JobTTL)
+	manager.SetOnReady(func(job jobs.Job) {
+		title := strings.TrimSuffix(job.Filename, filepath.Ext(job.Filename))
+		if title == "" {
+			title = job.URL
+		}
+		if err := mediaStore.UpsertMedia(context.Background(), store.MediaItem{
+			ID:         job.ID,
+			SourceType: "url",
+			Source:     job.URL,
+			Title:      title,
+			Platform:   string(job.Platform),
+			Preset:     string(job.Preset),
+			Status:     "ready",
+			Progress:   100,
+			FilePath:   job.FilePath,
+			Filename:   job.Filename,
+		}); err != nil {
+			slog.Error("failed to persist downloaded media", "job_id", job.ID, "error", err)
+		}
+	})
 	go manager.StartCleanup(rootCtx)
 
 	srv := httpapi.NewServer(cfg, manager, mediaStore)

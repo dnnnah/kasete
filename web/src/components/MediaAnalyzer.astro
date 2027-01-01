@@ -60,6 +60,9 @@
         <h3 id="active-media-title"></h3>
       </div>
       <div class="export-bar" role="group" aria-label="Exportar transcripción">
+        <button type="button" class="btn-export mono" id="transcribe-active-btn" hidden>
+          Transcribir ahora
+        </button>
         <a class="btn-export mono" id="export-md" href="#" download>Markdown</a>
         <a class="btn-export mono" id="export-srt" href="#" download>.srt</a>
         <a class="btn-export mono" id="export-vtt" href="#" download>.vtt</a>
@@ -130,9 +133,11 @@
   const exportSrt = document.getElementById("export-srt") as HTMLAnchorElement;
   const exportVtt = document.getElementById("export-vtt") as HTMLAnchorElement;
   const exportJson = document.getElementById("export-json") as HTMLAnchorElement;
+  const transcribeActiveBtn = document.getElementById("transcribe-active-btn") as HTMLButtonElement;
 
   let currentSegments: Segment[] = [];
   let activePlayer: HTMLMediaElement | null = null;
+  let activeMediaId = "";
 
   function fmtClock(sec: number): string {
     const total = Math.max(0, Math.floor(sec));
@@ -157,8 +162,10 @@
 
   function renderMediaDetail(item: MediaItem, segments: Segment[], seekToSec?: number, isDemo = false) {
     playerPanel.hidden = false;
+    activeMediaId = item.id;
     activeStatusEl.textContent = `${item.status.toUpperCase()}${item.language ? ` · ${item.language.toUpperCase()}` : ""}`;
     activeTitleEl.textContent = item.title;
+    transcribeActiveBtn.hidden = isDemo || segments.length > 0;
 
     const ext = (item.filename || item.source || "").toLowerCase();
     const isVideo = ext.endsWith(".mp4") || ext.endsWith(".mkv");
@@ -339,6 +346,37 @@
   });
 
   refreshLibraryBtn.addEventListener("click", () => void loadLibrary());
+
+  transcribeActiveBtn.addEventListener("click", async () => {
+    if (!activeMediaId) return;
+    transcribeActiveBtn.disabled = true;
+    transcribeActiveBtn.textContent = "Transcribiendo...";
+    try {
+      const procRes = await fetch(`/api/media/${encodeURIComponent(activeMediaId)}/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enable_ai: enableAICheckbox.checked }),
+      });
+      if (!procRes.ok) throw new Error("Error al iniciar transcripción");
+
+      const poll = window.setInterval(async () => {
+        const detailRes = await fetch(`/api/media/${encodeURIComponent(activeMediaId)}`);
+        if (!detailRes.ok) return;
+        const detail = (await detailRes.json()) as { media: MediaItem; segments: Segment[] };
+        activeStatusEl.textContent = detail.media.status.toUpperCase();
+        if (detail.media.status === "ready" || detail.media.status === "error") {
+          window.clearInterval(poll);
+          transcribeActiveBtn.disabled = false;
+          transcribeActiveBtn.textContent = "Transcribir ahora";
+          await loadLibrary();
+          renderMediaDetail(detail.media, detail.segments ?? []);
+        }
+      }, 2000);
+    } catch {
+      transcribeActiveBtn.disabled = false;
+      transcribeActiveBtn.textContent = "Transcribir ahora";
+    }
+  });
 
   if (new URLSearchParams(window.location.search).get("demo") === "1") {
     const demoItem: MediaItem = {
