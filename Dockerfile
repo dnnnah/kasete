@@ -79,7 +79,8 @@ WORKDIR /app
 COPY --from=api-builder /kasete-server /app/kasete-server
 COPY --from=whisper-builder /usr/local/bin/whisper-cli /usr/local/bin/whisper-cli
 
-RUN mkdir -p /tmp/kasete /data/media /data/models && \
+RUN mkdir -p /tmp/kasete /data/media /data/models /usr/local/share/whisper-cpp && \
+    curl -fsSL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin -o /usr/local/share/whisper-cpp/ggml-tiny.bin && \
     chown -R kasete:kasete /tmp/kasete /data /app
 
 USER kasete
@@ -88,6 +89,7 @@ ENV PORT=8080 \
     TEMP_DIR=/tmp/kasete \
     MEDIA_DIR=/data/media \
     DB_PATH=/data/kasete.db \
+    WHISPER_MODEL=tiny \
     WHISPER_MODELS_DIR=/data/models \
     MAX_CONCURRENT_JOBS=3 \
     MAX_CONCURRENT_TRANSCRIPTIONS=1 \
