@@ -134,4 +134,16 @@ func TestUploadListGetAndSearchFlow(t *testing.T) {
 	if procMissingRec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for missing media process, got %d", procMissingRec.Code)
 	}
+
+	// 8. Stream supports HTTP Range requests (206 Partial Content) for seeking
+	streamReq := httptest.NewRequest(http.MethodGet, "/api/media/"+created.ID+"/stream", nil)
+	streamReq.Header.Set("Range", "bytes=0-3")
+	streamRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(streamRec, streamReq)
+	if streamRec.Code != http.StatusPartialContent {
+		t.Fatalf("expected 206 Partial Content for Range stream, got %d", streamRec.Code)
+	}
+	if got := streamRec.Body.String(); got != "ID3f" {
+		t.Fatalf("expected partial bytes 'ID3f', got %q", got)
+	}
 }

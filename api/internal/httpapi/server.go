@@ -60,6 +60,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/media/{id}", s.handleGetMedia)
 	s.mux.HandleFunc("POST /api/media/{id}/process", s.handleProcessMedia)
 	s.mux.HandleFunc("GET /api/media/{id}/export", s.handleExportMedia)
+	s.mux.HandleFunc("GET /api/media/{id}/stream", s.handleStreamMedia)
 	s.mux.HandleFunc("GET /api/search", s.handleSearch)
 
 	if s.cfg.StaticDir != "" {
