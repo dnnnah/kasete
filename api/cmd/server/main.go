@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dnnnah/kasete/api/internal/config"
+	"github.com/dnnnah/kasete/api/internal/doctor"
 	"github.com/dnnnah/kasete/api/internal/httpapi"
 	"github.com/dnnnah/kasete/api/internal/jobs"
 	"github.com/dnnnah/kasete/api/internal/store"
@@ -25,6 +26,10 @@ func main() {
 	slog.SetDefault(logger)
 
 	cfg := config.Load()
+
+	if len(os.Args) > 1 && os.Args[1] == "doctor" {
+		os.Exit(doctor.RunCLI(cfg))
+	}
 
 	if err := os.MkdirAll(cfg.TempDir, 0o755); err != nil {
 		slog.Error("failed to create temp dir", "temp_dir", cfg.TempDir, "error", err)
