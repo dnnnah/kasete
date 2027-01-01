@@ -6,7 +6,7 @@ import Layout from "../layouts/Layout.astro";
   <main class="shell">
     <header class="page-head">
       <div>
-        <span class="mono kicker">BIBLIOTECA LOCAL · FASTER-WHISPER</span>
+        <span class="mono kicker">BIBLIOTECA LOCAL · WHISPER.CPP</span>
         <h1>Subida, Transcripción y Reproductor</h1>
       </div>
       <div class="head-actions">
@@ -14,6 +14,11 @@ import Layout from "../layouts/Layout.astro";
         <button type="button" class="btn-ghost mono" id="refresh-library-btn">Actualizar</button>
       </div>
     </header>
+
+    <section class="capability-strip" id="capability-strip" aria-label="Estado de capacidades" hidden>
+      <span class="cap-pill mono" id="cap-download"></span>
+      <span class="cap-pill mono" id="cap-transcribe"></span>
+    </section>
 
     <div class="two-col">
       <form class="panel" id="upload-form">
@@ -27,8 +32,9 @@ import Layout from "../layouts/Layout.astro";
         <div class="options-row">
           <label class="field-inline">
             <span class="mono">Modelo</span>
-            <select id="whisper-model-select" aria-label="Modelo faster-whisper">
-              <option value="base" selected>base</option>
+            <select id="whisper-model-select" aria-label="Modelo whisper.cpp">
+              <option value="tiny" selected>tiny (ligero)</option>
+              <option value="base">base</option>
               <option value="small">small</option>
               <option value="medium">medium</option>
             </select>
@@ -285,7 +291,14 @@ import Layout from "../layouts/Layout.astro";
 
     transcriptListEl.innerHTML = "";
     if (segments.length === 0) {
-      transcriptListEl.innerHTML = `<p class="muted mono">Sin segmentos transcritos aún. Pulsa "Transcribir ahora".</p>`;
+      if (item.status === "error" && item.error) {
+        const errP = document.createElement("p");
+        errP.className = "muted mono";
+        errP.textContent = `Error: ${item.error}`;
+        transcriptListEl.appendChild(errP);
+      } else {
+        transcriptListEl.innerHTML = `<p class="muted mono">Sin segmentos transcritos aún. Pulsa "Transcribir ahora".</p>`;
+      }
       return;
     }
 
@@ -346,7 +359,10 @@ import Layout from "../layouts/Layout.astro";
       const detailRes = await fetch(`/api/media/${encodeURIComponent(mediaId)}`);
       if (!detailRes.ok) return;
       const detail = (await detailRes.json()) as { media: MediaItem; segments: Segment[] };
-      uploadStatus.textContent = `Estado: ${detail.media.status}`;
+      uploadStatus.textContent =
+        detail.media.status === "error" && detail.media.error
+          ? `Estado: error — ${detail.media.error}`
+          : `Estado: ${detail.media.status}`;
       activeStatusEl.textContent = detail.media.status.toUpperCase();
       if (detail.media.status === "ready" || detail.media.status === "error") {
         window.clearInterval(poll);
@@ -473,6 +489,38 @@ import Layout from "../layouts/Layout.astro";
       void loadMediaDetail(targetId, targetTime ? Number(targetTime) : undefined);
     }
   }
+
+  async function loadCapabilities() {
+    const strip = document.getElementById("capability-strip");
+    const dlPill = document.getElementById("cap-download");
+    const trPill = document.getElementById("cap-transcribe");
+    if (!strip || !dlPill || !trPill || isDemo) return;
+
+    try {
+      const res = await fetch("/api/health");
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        capabilities?: { download?: boolean; transcribe?: boolean };
+      };
+      const canDownload = Boolean(data.capabilities?.download);
+      const canTranscribe = Boolean(data.capabilities?.transcribe);
+
+      dlPill.dataset.state = canDownload ? "ok" : "warn";
+      dlPill.textContent = canDownload
+        ? "Listo para descargar"
+        : "Descarga requiere yt-dlp + ffmpeg";
+
+      trPill.dataset.state = canTranscribe ? "ok" : "info";
+      trPill.textContent = canTranscribe
+        ? "Transcripción local lista (whisper.cpp)"
+        : "Transcripción local no configurada (opcional · ADR-0001)";
+
+      strip.hidden = false;
+    } catch {
+      // Omit capability strip if API is unreachable
+    }
+  }
+  void loadCapabilities();
 </script>
 
 <style>
@@ -503,6 +551,31 @@ import Layout from "../layouts/Layout.astro";
     color: var(--accent);
     letter-spacing: 0.06em;
     margin-bottom: 4px;
+  }
+
+  .capability-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cap-pill {
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink-muted);
+  }
+
+  .cap-pill[data-state="ok"] {
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+
+  .cap-pill[data-state="info"] {
+    border-color: var(--border-strong);
+    color: var(--ink-muted);
   }
 
   h1 {
@@ -594,7 +667,7 @@ import Layout from "../layouts/Layout.astro";
     gap: 8px;
   }
 
-  .lib-chip {
+  :global(.lib-chip) {
     width: 100%;
     display: flex;
     align-items: center;
@@ -609,7 +682,7 @@ import Layout from "../layouts/Layout.astro";
     text-align: left;
   }
 
-  .lib-name {
+  :global(.lib-name) {
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -617,13 +690,13 @@ import Layout from "../layouts/Layout.astro";
     white-space: nowrap;
   }
 
-  .lib-badge {
+  :global(.lib-badge) {
     font-size: 10px;
     color: var(--ink-muted);
     flex-shrink: 0;
   }
 
-  .status-dot {
+  :global(.status-dot) {
     width: 7px;
     height: 7px;
     border-radius: 50%;
@@ -631,15 +704,15 @@ import Layout from "../layouts/Layout.astro";
     flex-shrink: 0;
   }
 
-  .lib-chip[data-status="ready"] .status-dot {
+  :global(.lib-chip[data-status="ready"]) :global(.status-dot) {
     background: var(--ok);
   }
 
-  .lib-chip[data-status="error"] .status-dot {
+  :global(.lib-chip[data-status="error"]) :global(.status-dot) {
     background: var(--danger);
   }
 
-  .lib-chip[data-status="transcribing"] .status-dot {
+  :global(.lib-chip[data-status="transcribing"]) :global(.status-dot) {
     background: var(--accent);
   }
 

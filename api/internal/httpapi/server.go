@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,9 +14,11 @@ import (
 	"time"
 
 	"github.com/dnnnah/kasete/api/internal/config"
+	"github.com/dnnnah/kasete/api/internal/doctor"
 	"github.com/dnnnah/kasete/api/internal/jobs"
 	"github.com/dnnnah/kasete/api/internal/media"
 	"github.com/dnnnah/kasete/api/internal/store"
+	"github.com/dnnnah/kasete/api/internal/webassets"
 )
 
 //go:embed openapi.yaml
@@ -81,30 +84,59 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/search", s.handleSearch)
 
 	if s.cfg.StaticDir != "" {
-		fs := http.FileServer(http.Dir(s.cfg.StaticDir))
-		s.mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-			clean := filepath.Clean(r.URL.Path)
-			target := filepath.Join(s.cfg.StaticDir, clean)
-			if info, err := os.Stat(target); err == nil {
-				if !info.IsDir() {
-					fs.ServeHTTP(w, r)
-					return
-				}
-				idx := filepath.Join(target, "index.html")
-				if _, err := os.Stat(idx); err == nil {
-					http.ServeFile(w, r, idx)
-					return
-				}
-			}
-			http.ServeFile(w, r, filepath.Join(s.cfg.StaticDir, "index.html"))
-		})
+		s.mountSPA(os.DirFS(s.cfg.StaticDir))
+	} else if embeddedFS, ok := webassets.FS(); ok {
+		s.mountSPA(embeddedFS)
 	}
+}
+
+func (s *Server) mountSPA(fsys fs.FS) {
+	fileServer := http.FileServer(http.FS(fsys))
+	s.mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		clean := strings.TrimPrefix(filepath.ToSlash(filepath.Clean(r.URL.Path)), "/")
+		if clean == "" || clean == "." {
+			serveFSFile(w, r, fsys, "index.html")
+			return
+		}
+		if info, err := fs.Stat(fsys, clean); err == nil {
+			if !info.IsDir() {
+				fileServer.ServeHTTP(w, r)
+				return
+			}
+			idx := clean + "/index.html"
+			if _, err := fs.Stat(fsys, idx); err == nil {
+				serveFSFile(w, r, fsys, idx)
+				return
+			}
+		}
+		serveFSFile(w, r, fsys, "index.html")
+	})
+}
+
+func serveFSFile(w http.ResponseWriter, r *http.Request, fsys fs.FS, name string) {
+	data, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	ytdlpOK := media.CheckBinary("yt-dlp")
 	ffmpegOK := media.CheckBinary("ffmpeg")
 	sqliteOK := s.store != nil && s.store.Ping(r.Context()) == nil
+	tools := doctor.CheckRuntime()
+
+	whisperOK := false
+	for _, t := range tools {
+		if t.Name == "whisper-cli" {
+			whisperOK = t.OK
+			break
+		}
+	}
 
 	status := "ok"
 	if !ytdlpOK || !ffmpegOK || !sqliteOK {
@@ -119,6 +151,11 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			"ffmpeg": ffmpegOK,
 			"sqlite": sqliteOK,
 		},
+		"capabilities": map[string]bool{
+			"download":   ytdlpOK && ffmpegOK,
+			"transcribe": whisperOK,
+		},
+		"tools": tools,
 	})
 }
 
