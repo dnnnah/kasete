@@ -27,6 +27,7 @@ type MediaItem struct {
 	Filename    string    `json:"filename,omitempty"`
 	DurationSec float64   `json:"duration_sec,omitempty"`
 	Language    string    `json:"language,omitempty"`
+	SummaryJSON string    `json:"summary_json,omitempty"`
 	Error       string    `json:"error,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
@@ -118,6 +119,7 @@ CREATE TABLE IF NOT EXISTS media_items (
 	filename TEXT NOT NULL DEFAULT '',
 	duration_sec REAL NOT NULL DEFAULT 0,
 	language TEXT NOT NULL DEFAULT '',
+	summary_json TEXT NOT NULL DEFAULT '',
 	error TEXT NOT NULL DEFAULT '',
 	created_at DATETIME NOT NULL,
 	updated_at DATETIME NOT NULL
@@ -142,6 +144,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS transcript_fts USING fts5(
 	if _, err := s.db.Exec(schema); err != nil {
 		return fmt.Errorf("migrate sqlite schema: %w", err)
 	}
+	_, _ = s.db.Exec(`ALTER TABLE media_items ADD COLUMN summary_json TEXT NOT NULL DEFAULT '';`)
 	return nil
 }
 
@@ -158,8 +161,8 @@ func (s *Store) UpsertMedia(ctx context.Context, item MediaItem) error {
 	const q = `
 INSERT INTO media_items (
 	id, source_type, source, title, platform, preset, status, progress,
-	file_path, filename, duration_sec, language, error, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	file_path, filename, duration_sec, language, summary_json, error, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
 	title = excluded.title,
 	status = excluded.status,
@@ -168,13 +171,14 @@ ON CONFLICT(id) DO UPDATE SET
 	filename = excluded.filename,
 	duration_sec = excluded.duration_sec,
 	language = excluded.language,
+	summary_json = excluded.summary_json,
 	error = excluded.error,
 	updated_at = excluded.updated_at;
 `
 	_, err := s.db.ExecContext(ctx, q,
 		item.ID, item.SourceType, item.Source, item.Title, item.Platform, item.Preset,
 		item.Status, item.Progress, item.FilePath, item.Filename, item.DurationSec,
-		item.Language, item.Error, item.CreatedAt.UTC(), item.UpdatedAt.UTC(),
+		item.Language, item.SummaryJSON, item.Error, item.CreatedAt.UTC(), item.UpdatedAt.UTC(),
 	)
 	return err
 }
@@ -183,14 +187,14 @@ ON CONFLICT(id) DO UPDATE SET
 func (s *Store) GetMedia(ctx context.Context, id string) (MediaItem, bool, error) {
 	const q = `
 SELECT id, source_type, source, title, platform, preset, status, progress,
-       file_path, filename, duration_sec, language, error, created_at, updated_at
+       file_path, filename, duration_sec, language, summary_json, error, created_at, updated_at
 FROM media_items WHERE id = ?;
 `
 	var item MediaItem
 	err := s.db.QueryRowContext(ctx, q, id).Scan(
 		&item.ID, &item.SourceType, &item.Source, &item.Title, &item.Platform,
 		&item.Preset, &item.Status, &item.Progress, &item.FilePath, &item.Filename,
-		&item.DurationSec, &item.Language, &item.Error, &item.CreatedAt, &item.UpdatedAt,
+		&item.DurationSec, &item.Language, &item.SummaryJSON, &item.Error, &item.CreatedAt, &item.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MediaItem{}, false, nil
@@ -212,13 +216,13 @@ func (s *Store) ListMedia(ctx context.Context, status string, limit int) ([]Medi
 	if strings.TrimSpace(status) != "" {
 		rows, err = s.db.QueryContext(ctx, `
 SELECT id, source_type, source, title, platform, preset, status, progress,
-       file_path, filename, duration_sec, language, error, created_at, updated_at
+       file_path, filename, duration_sec, language, summary_json, error, created_at, updated_at
 FROM media_items WHERE status = ? ORDER BY created_at DESC LIMIT ?;
 `, status, limit)
 	} else {
 		rows, err = s.db.QueryContext(ctx, `
 SELECT id, source_type, source, title, platform, preset, status, progress,
-       file_path, filename, duration_sec, language, error, created_at, updated_at
+       file_path, filename, duration_sec, language, summary_json, error, created_at, updated_at
 FROM media_items ORDER BY created_at DESC LIMIT ?;
 `, limit)
 	}
@@ -233,7 +237,7 @@ FROM media_items ORDER BY created_at DESC LIMIT ?;
 		if err := rows.Scan(
 			&item.ID, &item.SourceType, &item.Source, &item.Title, &item.Platform,
 			&item.Preset, &item.Status, &item.Progress, &item.FilePath, &item.Filename,
-			&item.DurationSec, &item.Language, &item.Error, &item.CreatedAt, &item.UpdatedAt,
+			&item.DurationSec, &item.Language, &item.SummaryJSON, &item.Error, &item.CreatedAt, &item.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

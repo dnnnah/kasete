@@ -105,4 +105,33 @@ func TestUploadListGetAndSearchFlow(t *testing.T) {
 	if err := json.Unmarshal(searchRec.Body.Bytes(), &searchResp); err != nil || searchResp.Count != 1 {
 		t.Fatalf("unexpected search response: %+v err=%v", searchResp, err)
 	}
+
+	// 5. Export in md, srt, vtt, json
+	for _, fmtName := range []string{"md", "srt", "vtt", "json"} {
+		expReq := httptest.NewRequest(http.MethodGet, "/api/media/"+created.ID+"/export?format="+fmtName, nil)
+		expRec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(expRec, expReq)
+		if expRec.Code != http.StatusOK {
+			t.Fatalf("export %s expected 200, got %d", fmtName, expRec.Code)
+		}
+		if expRec.Body.Len() == 0 {
+			t.Fatalf("export %s returned empty body", fmtName)
+		}
+	}
+
+	// 6. Export invalid format returns 400
+	badExpReq := httptest.NewRequest(http.MethodGet, "/api/media/"+created.ID+"/export?format=docx", nil)
+	badExpRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(badExpRec, badExpReq)
+	if badExpRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid export format, got %d", badExpRec.Code)
+	}
+
+	// 7. Process nonexistent media returns 404
+	procMissingReq := httptest.NewRequest(http.MethodPost, "/api/media/missing/process", nil)
+	procMissingRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(procMissingRec, procMissingReq)
+	if procMissingRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for missing media process, got %d", procMissingRec.Code)
+	}
 }
