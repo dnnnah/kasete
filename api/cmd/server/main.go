@@ -13,6 +13,7 @@ import (
 	"github.com/dnnnah/kasete/api/internal/config"
 	"github.com/dnnnah/kasete/api/internal/httpapi"
 	"github.com/dnnnah/kasete/api/internal/jobs"
+	"github.com/dnnnah/kasete/api/internal/store"
 )
 
 func main() {
@@ -28,13 +29,24 @@ func main() {
 		os.Exit(1)
 	}
 
+	mediaStore, err := store.Open(cfg.DBPath)
+	if err != nil {
+		slog.Error("failed to open sqlite store", "db_path", cfg.DBPath, "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if err := mediaStore.Close(); err != nil {
+			slog.Error("failed to close sqlite store", "error", err)
+		}
+	}()
+
 	rootCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
 
 	manager := jobs.NewManager(cfg.TempDir, cfg.CookiesPath, cfg.MaxConcurrentJobs, cfg.JobTTL)
 	go manager.StartCleanup(rootCtx)
 
-	srv := httpapi.NewServer(cfg, manager)
+	srv := httpapi.NewServer(cfg, manager, mediaStore)
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           srv.Handler(),

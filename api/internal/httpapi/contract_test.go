@@ -42,6 +42,9 @@ func TestHealthContract(t *testing.T) {
 			if _, ok := payload.Deps["ffmpeg"]; !ok {
 				t.Fatalf("missing deps.ffmpeg")
 			}
+			if _, ok := payload.Deps["sqlite"]; !ok {
+				t.Fatalf("missing deps.sqlite")
+			}
 		})
 	}
 }
@@ -59,7 +62,11 @@ func TestOpenAPIAndDocsContract(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "openapi: 3.1.0") {
 		t.Fatalf("expected OpenAPI 3.1.0 header")
 	}
-	for _, route := range []string{"/health:", "/api/health:", "/api/info:", "/api/download:", "/api/progress/{id}:", "/api/file/{id}:"} {
+	for _, route := range []string{
+		"/health:", "/api/health:", "/api/info:", "/api/download:",
+		"/api/progress/{id}:", "/api/file/{id}:",
+		"/api/upload:", "/api/media:", "/api/media/{id}:", "/api/search:",
+	} {
 		if !strings.Contains(rec.Body.String(), route) {
 			t.Fatalf("openapi.yaml missing documented route %s", route)
 		}

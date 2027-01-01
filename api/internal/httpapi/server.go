@@ -14,6 +14,7 @@ import (
 	"github.com/dnnnah/kasete/api/internal/config"
 	"github.com/dnnnah/kasete/api/internal/jobs"
 	"github.com/dnnnah/kasete/api/internal/media"
+	"github.com/dnnnah/kasete/api/internal/store"
 )
 
 //go:embed openapi.yaml
@@ -23,15 +24,17 @@ var openAPISpec []byte
 type Server struct {
 	cfg       config.Config
 	manager   *jobs.Manager
+	store     *store.Store
 	mux       *http.ServeMux
 	startedAt time.Time
 }
 
 // NewServer constructs a configured HTTP server handler.
-func NewServer(cfg config.Config, manager *jobs.Manager) *Server {
+func NewServer(cfg config.Config, manager *jobs.Manager, mediaStore *store.Store) *Server {
 	s := &Server{
 		cfg:       cfg,
 		manager:   manager,
+		store:     mediaStore,
 		mux:       http.NewServeMux(),
 		startedAt: time.Now(),
 	}
@@ -52,6 +55,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/download", s.handleDownload)
 	s.mux.HandleFunc("GET /api/progress/{id}", s.handleProgress)
 	s.mux.HandleFunc("GET /api/file/{id}", s.handleFile)
+	s.mux.HandleFunc("POST /api/upload", s.handleUpload)
+	s.mux.HandleFunc("GET /api/media", s.handleListMedia)
+	s.mux.HandleFunc("GET /api/media/{id}", s.handleGetMedia)
+	s.mux.HandleFunc("GET /api/search", s.handleSearch)
 
 	if s.cfg.StaticDir != "" {
 		fs := http.FileServer(http.Dir(s.cfg.StaticDir))
@@ -66,12 +73,13 @@ func (s *Server) routes() {
 	}
 }
 
-func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	ytdlpOK := media.CheckBinary("yt-dlp")
 	ffmpegOK := media.CheckBinary("ffmpeg")
+	sqliteOK := s.store != nil && s.store.Ping(r.Context()) == nil
 
 	status := "ok"
-	if !ytdlpOK || !ffmpegOK {
+	if !ytdlpOK || !ffmpegOK || !sqliteOK {
 		status = "degraded"
 	}
 
@@ -81,6 +89,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		"deps": map[string]bool{
 			"yt_dlp": ytdlpOK,
 			"ffmpeg": ffmpegOK,
+			"sqlite": sqliteOK,
 		},
 	})
 }
