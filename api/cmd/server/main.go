@@ -30,6 +30,10 @@ func main() {
 		slog.Error("failed to create temp dir", "temp_dir", cfg.TempDir, "error", err)
 		os.Exit(1)
 	}
+	if err := os.MkdirAll(cfg.MediaDir, 0o755); err != nil {
+		slog.Error("failed to create media dir", "media_dir", cfg.MediaDir, "error", err)
+		os.Exit(1)
+	}
 
 	mediaStore, err := store.Open(cfg.DBPath)
 	if err != nil {
@@ -42,10 +46,17 @@ func main() {
 		}
 	}()
 
+	if recovered, err := mediaStore.FailStaleTranscriptions(context.Background()); err != nil {
+		slog.Error("failed to recover stale transcriptions", "error", err)
+	} else if recovered > 0 {
+		slog.Warn("recovered stale transcriptions on startup", "count", recovered)
+	}
+
 	rootCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSignals()
 
 	manager := jobs.NewManager(cfg.TempDir, cfg.CookiesPath, cfg.MaxConcurrentJobs, cfg.JobTTL)
+	manager.SetMediaDir(cfg.MediaDir)
 	manager.SetOnReady(func(job jobs.Job) {
 		title := strings.TrimSuffix(job.Filename, filepath.Ext(job.Filename))
 		if title == "" {
@@ -69,6 +80,7 @@ func main() {
 	go manager.StartCleanup(rootCtx)
 
 	srv := httpapi.NewServer(cfg, manager, mediaStore)
+	srv.SetBaseContext(rootCtx)
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           srv.Handler(),

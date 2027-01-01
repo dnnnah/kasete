@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,6 +51,7 @@ type Job struct {
 // Manager coordinates concurrent download jobs, SSE subscribers, and temp cleanup.
 type Manager struct {
 	tempDir     string
+	mediaDir    string
 	cookiesPath string
 	ttl         time.Duration
 	sem         chan struct{}
@@ -58,6 +60,14 @@ type Manager struct {
 	jobs    map[string]*Job
 	subs    map[string]map[chan Job]struct{}
 	onReady func(Job)
+}
+
+// SetMediaDir configures a persistent directory where completed downloads are moved
+// before being marked ready, keeping them safe from temporary TTL cleanup.
+func (m *Manager) SetMediaDir(dir string) {
+	m.mu.Lock()
+	m.mediaDir = strings.TrimSpace(dir)
+	m.mu.Unlock()
 }
 
 // SetOnReady registers an optional callback invoked when a download completes.
@@ -300,6 +310,22 @@ func (m *Manager) runJob(id string) {
 		return
 	}
 
+	m.mu.RLock()
+	mediaDir := m.mediaDir
+	m.mu.RUnlock()
+	if mediaDir != "" {
+		if err := os.MkdirAll(mediaDir, 0o755); err != nil {
+			m.failJob(id, "no se pudo preparar el directorio persistente de media")
+			return
+		}
+		destPath := filepath.Join(mediaDir, id+"_"+filename)
+		if err := moveFile(filePath, destPath); err != nil {
+			m.failJob(id, "no se pudo mover el archivo a la biblioteca persistente")
+			return
+		}
+		filePath = destPath
+	}
+
 	m.updateJob(id, func(j *Job) {
 		j.Status = StatusReady
 		j.Progress = 100
@@ -450,4 +476,32 @@ func randomID() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// moveFile renames src to dst and falls back to copy+remove when moving across filesystems.
+func moveFile(src, dst string) error {
+	if err := os.Rename(src, dst); err == nil {
+		return nil
+	}
+
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		_ = os.Remove(dst)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(dst)
+		return err
+	}
+	return os.Remove(src)
 }

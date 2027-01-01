@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { openAsBlob, readFileSync, realpathSync } from "node:fs";
+import { basename, join, resolve, sep } from "node:path";
 
 export interface McpToolDefinition {
   name: string;
@@ -37,6 +37,32 @@ function formatClock(sec: number): string {
   const mm = String(m).padStart(2, "0");
   const ss = String(s).padStart(2, "0");
   return h > 0 ? `${String(h).padStart(2, "0")}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function resolveAllowedLocalPath(rawPath: string): string {
+  const allowedRaw = (process.env.KASETE_MCP_ALLOWED_DIRS ?? "")
+    .split(",")
+    .map((dir) => dir.trim())
+    .filter(Boolean);
+  const allowedBases = (allowedRaw.length > 0 ? allowedRaw : [process.cwd()]).map((dir) => {
+    const abs = resolve(dir);
+    try {
+      return realpathSync(abs);
+    } catch {
+      return abs;
+    }
+  });
+
+  const resolvedTarget = realpathSync(resolve(rawPath));
+  const isAllowed = allowedBases.some(
+    (base) => resolvedTarget === base || resolvedTarget.startsWith(base + sep),
+  );
+  if (!isAllowed) {
+    throw new Error(
+      "enqueue_media: local file path is outside allowed directories (configure KASETE_MCP_ALLOWED_DIRS)",
+    );
+  }
+  return resolvedTarget;
 }
 
 export async function executeTool(
@@ -127,9 +153,11 @@ export async function executeTool(
         return await res.json();
       }
 
-      const fileBytes = readFileSync(source);
+      const safePath = resolveAllowedLocalPath(source);
+      const fileBlob =
+        typeof Bun !== "undefined" ? Bun.file(safePath) : await openAsBlob(safePath);
       const form = new FormData();
-      form.append("file", new Blob([fileBytes]), basename(source));
+      form.append("file", fileBlob, basename(safePath));
       if (language) form.append("language", language);
 
       const upRes = await fetchFn(`${base}/api/upload`, {
