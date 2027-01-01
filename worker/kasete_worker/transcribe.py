@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import wave
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,15 @@ class TranscriptSegment:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def _load_wav_float32(wav_path: Path) -> Any:
+    """Load a 16kHz mono PCM s16le WAV file into a float32 numpy array."""
+    import numpy as np
+
+    with wave.open(str(wav_path), "rb") as wf:
+        frames = wf.readframes(wf.getnframes())
+    return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
 def transcribe_audio(
@@ -30,9 +40,10 @@ def transcribe_audio(
             "faster-whisper no está instalado. Instala con: pip install -r worker/requirements.txt"
         ) from exc
 
+    audio_array = _load_wav_float32(Path(wav_path))
     model = WhisperModel(model_size, device=device, compute_type=compute_type)
     raw_segments, info = model.transcribe(
-        str(wav_path),
+        audio_array,
         language=language or None,
         vad_filter=True,
     )
