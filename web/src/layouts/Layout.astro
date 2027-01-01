@@ -1,9 +1,17 @@
 ---
 interface Props {
   title?: string;
+  active?: "download" | "library" | "search" | "system";
 }
 
-const { title = "kasete — Video & Audio" } = Astro.props;
+const { title = "kasete — Video & Audio", active = "download" } = Astro.props;
+
+const navItems = [
+  { id: "download", label: "Descargar", href: "/" },
+  { id: "library", label: "Biblioteca", href: "/library" },
+  { id: "search", label: "Buscar", href: "/search" },
+  { id: "system", label: "Sistema", href: "/system" },
+] as const;
 ---
 
 <!doctype html>
@@ -24,6 +32,27 @@ const { title = "kasete — Video & Audio" } = Astro.props;
     />
   </head>
   <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <a href="/" class="site-brand">
+          <span class="mark-square" aria-hidden="true"></span>
+          <span>kasete</span>
+        </a>
+        <nav class="site-nav" aria-label="Navegación principal">
+          {
+            navItems.map((item) => (
+              <a
+                href={item.href}
+                class:list={["nav-link", { active: active === item.id }]}
+                aria-current={active === item.id ? "page" : undefined}
+              >
+                {item.label}
+              </a>
+            ))
+          }
+        </nav>
+      </div>
+    </header>
     <slot />
   </body>
 </html>
@@ -71,8 +100,78 @@ const { title = "kasete — Video & Audio" } = Astro.props;
   }
 
   button,
-  input {
+  input,
+  select {
     font-family: inherit;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+  }
+
+  .site-header {
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .site-header-inner {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .site-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+
+  .site-brand .mark-square {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: var(--accent);
+    display: inline-block;
+  }
+
+  .site-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .nav-link {
+    padding: 6px 12px;
+    border-radius: 8px;
+    text-decoration: none;
+    color: var(--ink-muted);
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    transition: background 150ms var(--ease-out), color 150ms var(--ease-out);
+  }
+
+  .nav-link:hover {
+    color: var(--ink);
+    background: var(--bg);
+  }
+
+  .nav-link.active {
+    color: var(--ink);
+    background: var(--bg);
+    border-color: var(--border-strong);
+    font-weight: 600;
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -1,10 +1,9 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import CassetteDeck from "../components/CassetteDeck.astro";
-import MediaAnalyzer from "../components/MediaAnalyzer.astro";
 ---
 
-<Layout title="kasete — Video & Audio">
+<Layout title="kasete — Descargar Video & Audio" active="download">
   <main class="shell">
     <header class="topbar">
       <div class="wordmark">
@@ -79,6 +78,9 @@ import MediaAnalyzer from "../components/MediaAnalyzer.astro";
         <a class="btn-resave" id="manual-save-link" href="#" hidden>
           Guardar archivo de nuevo
         </a>
+        <a class="btn-resave" id="open-library-link" href="/library" hidden>
+          Abrir en Biblioteca / Transcribir →
+        </a>
       </div>
     </section>
 
@@ -91,8 +93,6 @@ import MediaAnalyzer from "../components/MediaAnalyzer.astro";
       </div>
       <div class="history-list" id="history-list"></div>
     </section>
-
-    <MediaAnalyzer />
   </main>
 </Layout>
 
@@ -165,6 +165,7 @@ import MediaAnalyzer from "../components/MediaAnalyzer.astro";
   const optionsGrid = document.getElementById("options-grid") as HTMLElement;
   const downloadBtn = document.getElementById("download-btn") as HTMLButtonElement;
   const manualSaveLink = document.getElementById("manual-save-link") as HTMLAnchorElement;
+  const openLibraryLink = document.getElementById("open-library-link") as HTMLAnchorElement;
 
   const historySection = document.getElementById("history-section") as HTMLElement;
   const historyList = document.getElementById("history-list") as HTMLElement;
@@ -492,7 +493,8 @@ import MediaAnalyzer from "../components/MediaAnalyzer.astro";
           const fileUrl = `/api/file/${snap.id}`;
           manualSaveLink.href = fileUrl;
           manualSaveLink.hidden = false;
-          window.dispatchEvent(new CustomEvent("kasete:media-updated"));
+          openLibraryLink.href = `/library?id=${encodeURIComponent(job.id)}`;
+          openLibraryLink.hidden = false;
 
           const trigger = document.createElement("a");
           trigger.href = fileUrl;

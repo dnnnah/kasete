@@ -1,0 +1,177 @@
+---
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout title="kasete — Sistema, API y MCP" active="system">
+  <main class="shell">
+    <header class="page-head">
+      <span class="mono kicker">OBSERVABILIDAD · CONTRATOS · AGENTES</span>
+      <h1>Sistema, API y Servidor MCP</h1>
+    </header>
+
+    <section class="panel" aria-label="Estado del servicio">
+      <div class="row-between">
+        <span class="panel-label mono">HEALTHCHECK (/health)</span>
+        <button type="button" class="btn-ghost mono" id="refresh-health-btn">Refrescar</button>
+      </div>
+      <div class="health-grid" id="health-grid">
+        <span class="muted mono">Consultando /health...</span>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Documentación OpenAPI">
+      <span class="panel-label mono">CONTRATO HTTP (OPENAPI 3.1)</span>
+      <p class="desc">Consulta todos los endpoints REST, SSE y Range streaming de la API Go.</p>
+      <div class="links-row">
+        <a class="btn-link mono" href="/api/docs" target="_blank" rel="noreferrer">Abrir Swagger UI (/api/docs)</a>
+        <a class="btn-link mono" href="/api/openapi.yaml" target="_blank" rel="noreferrer">Descargar openapi.yaml</a>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Configuración MCP para agentes">
+      <span class="panel-label mono">SERVIDOR MCP (CLAUDE / CURSOR / VS CODE)</span>
+      <p class="desc">Conecta tu agente de IA local usando el transporte stdio en <code>mcp/src/index.ts</code>.</p>
+      <pre class="code-block mono"><code>{`{
+  "mcpServers": {
+    "kasete": {
+      "command": "bun",
+      "args": ["run", "mcp/src/index.ts"],
+      "env": {
+        "KASETE_API_URL": "http://localhost:8080"
+      }
+    }
+  }
+}`}</code></pre>
+    </section>
+  </main>
+</Layout>
+
+<script>
+  const healthGrid = document.getElementById("health-grid") as HTMLElement;
+  const refreshBtn = document.getElementById("refresh-health-btn") as HTMLButtonElement;
+
+  async function loadHealth() {
+    try {
+      const res = await fetch("/health");
+      if (!res.ok) throw new Error();
+      const data = (await res.json()) as {
+        status: string;
+        uptime_seconds: number;
+        deps: Record<string, boolean>;
+      };
+      healthGrid.innerHTML = "";
+
+      const summary = document.createElement("div");
+      summary.className = "dep-badge mono";
+      summary.dataset.ok = String(data.status === "ok");
+      summary.textContent = `status: ${data.status} · uptime: ${data.uptime_seconds}s`;
+      healthGrid.appendChild(summary);
+
+      for (const [name, ok] of Object.entries(data.deps)) {
+        const badge = document.createElement("div");
+        badge.className = "dep-badge mono";
+        badge.dataset.ok = String(ok);
+        badge.textContent = `${name}: ${ok ? "OK" : "NO"}`;
+        healthGrid.appendChild(badge);
+      }
+    } catch {
+      healthGrid.innerHTML = `<span class="muted mono">No se pudo conectar con /health (asegúrate de correr make dev).</span>`;
+    }
+  }
+
+  refreshBtn.addEventListener("click", () => void loadHealth());
+  void loadHealth();
+</script>
+
+<style>
+  .shell {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 28px 20px 72px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .kicker {
+    display: block;
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.06em;
+    margin-bottom: 4px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 22px;
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .row-between {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .panel-label {
+    font-size: 11px;
+    color: var(--ink-muted);
+    letter-spacing: 0.05em;
+  }
+
+  .desc {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink-muted);
+  }
+
+  .health-grid,
+  .links-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .dep-badge,
+  .btn-link,
+  .btn-ghost {
+    padding: 6px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .dep-badge[data-ok="true"] {
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+
+  .code-block {
+    margin: 0;
+    padding: 12px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    overflow-x: auto;
+  }
+
+  .muted {
+    margin: 0;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+</style>

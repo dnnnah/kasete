@@ -66,10 +66,18 @@ func (s *Server) routes() {
 	if s.cfg.StaticDir != "" {
 		fs := http.FileServer(http.Dir(s.cfg.StaticDir))
 		s.mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-			target := filepath.Join(s.cfg.StaticDir, filepath.Clean(r.URL.Path))
-			if info, err := os.Stat(target); err == nil && !info.IsDir() {
-				fs.ServeHTTP(w, r)
-				return
+			clean := filepath.Clean(r.URL.Path)
+			target := filepath.Join(s.cfg.StaticDir, clean)
+			if info, err := os.Stat(target); err == nil {
+				if !info.IsDir() {
+					fs.ServeHTTP(w, r)
+					return
+				}
+				idx := filepath.Join(target, "index.html")
+				if _, err := os.Stat(idx); err == nil {
+					http.ServeFile(w, r, idx)
+					return
+				}
 			}
 			http.ServeFile(w, r, filepath.Join(s.cfg.StaticDir, "index.html"))
 		})
