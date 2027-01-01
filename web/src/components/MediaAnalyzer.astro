@@ -7,9 +7,12 @@
       <span class="mono analyzer-kicker">SMART MEDIA ANALYZER · LOCAL-FIRST</span>
       <h2>Transcripción, Búsqueda FTS5 y Reproductor Sincronizado</h2>
     </div>
-    <button type="button" class="btn-ghost mono" id="refresh-library-btn">
-      Actualizar biblioteca
-    </button>
+    <div class="head-actions">
+      <span class="health-pill mono" id="api-health-pill" title="Estado de dependencias">API · ...</span>
+      <button type="button" class="btn-ghost mono" id="refresh-library-btn">
+        Actualizar biblioteca
+      </button>
+    </div>
   </header>
 
   <div class="analyzer-grid">
@@ -21,6 +24,24 @@
         accept=".mp4,.mkv,.mp3,.wav,.m4a"
         required
       />
+      <div class="options-row">
+        <label class="field-inline">
+          <span class="mono">Modelo</span>
+          <select id="whisper-model-select" aria-label="Modelo faster-whisper">
+            <option value="base" selected>base</option>
+            <option value="small">small</option>
+            <option value="medium">medium</option>
+          </select>
+        </label>
+        <label class="field-inline">
+          <span class="mono">Idioma</span>
+          <select id="whisper-lang-select" aria-label="Idioma de transcripción">
+            <option value="" selected>Auto</option>
+            <option value="es">Español (es)</option>
+            <option value="en">Inglés (en)</option>
+          </select>
+        </label>
+      </div>
       <label class="ai-toggle">
         <input type="checkbox" id="enable-ai-checkbox" />
         <span>Activar análisis IA opcional (Ollama)</span>
@@ -47,7 +68,16 @@
   </div>
 
   <div class="panel library-panel">
-    <span class="panel-label mono">BIBLIOTECA PROCESADA</span>
+    <div class="library-head">
+      <span class="panel-label mono">BIBLIOTECA PROCESADA</span>
+      <select id="library-status-filter" class="mono filter-select" aria-label="Filtrar biblioteca por estado">
+        <option value="">Todos</option>
+        <option value="ready">Listos (ready)</option>
+        <option value="transcribing">Transcribiendo</option>
+        <option value="queued">En cola</option>
+        <option value="error">Con error</option>
+      </select>
+    </div>
     <div class="library-chips" id="library-list">
       <span class="muted mono">Cargando biblioteca...</span>
     </div>
@@ -60,6 +90,9 @@
         <h3 id="active-media-title"></h3>
       </div>
       <div class="export-bar" role="group" aria-label="Exportar transcripción">
+        <button type="button" class="btn-export mono" id="transcribe-active-btn" hidden>
+          Transcribir ahora
+        </button>
         <a class="btn-export mono" id="export-md" href="#" download>Markdown</a>
         <a class="btn-export mono" id="export-srt" href="#" download>.srt</a>
         <a class="btn-export mono" id="export-vtt" href="#" download>.vtt</a>
@@ -71,8 +104,11 @@
     <audio id="synced-audio" controls preload="metadata" hidden></audio>
 
     <div class="summary-box" id="active-summary-box" hidden>
-      <span class="mono panel-label">RESUMEN IA (OLLAMA)</span>
+      <span class="mono panel-label">ANÁLISIS IA (OLLAMA)</span>
       <p id="active-summary-text"></p>
+      <div class="ai-chapters" id="active-chapters" hidden></div>
+      <div class="ai-concepts" id="active-concepts" hidden></div>
+      <ul class="ai-actions" id="active-actions" hidden></ul>
     </div>
 
     <div class="transcript-list" id="transcript-list" role="region" aria-label="Segmentos de transcripción"></div>
@@ -106,6 +142,8 @@
 
   const uploadForm = document.getElementById("upload-form") as HTMLFormElement;
   const fileInput = document.getElementById("local-file-input") as HTMLInputElement;
+  const modelSelect = document.getElementById("whisper-model-select") as HTMLSelectElement;
+  const langSelect = document.getElementById("whisper-lang-select") as HTMLSelectElement;
   const enableAICheckbox = document.getElementById("enable-ai-checkbox") as HTMLInputElement;
   const uploadBtn = document.getElementById("upload-btn") as HTMLButtonElement;
   const uploadStatus = document.getElementById("upload-status") as HTMLElement;
@@ -115,7 +153,9 @@
   const searchHitsEl = document.getElementById("fts-hits") as HTMLElement;
 
   const libraryListEl = document.getElementById("library-list") as HTMLElement;
+  const statusFilter = document.getElementById("library-status-filter") as HTMLSelectElement;
   const refreshLibraryBtn = document.getElementById("refresh-library-btn") as HTMLButtonElement;
+  const healthPill = document.getElementById("api-health-pill") as HTMLElement;
 
   const playerPanel = document.getElementById("synced-player-panel") as HTMLElement;
   const activeStatusEl = document.getElementById("active-media-status") as HTMLElement;
@@ -124,15 +164,20 @@
   const audioEl = document.getElementById("synced-audio") as HTMLAudioElement;
   const summaryBox = document.getElementById("active-summary-box") as HTMLElement;
   const summaryText = document.getElementById("active-summary-text") as HTMLElement;
+  const chaptersEl = document.getElementById("active-chapters") as HTMLElement;
+  const conceptsEl = document.getElementById("active-concepts") as HTMLElement;
+  const actionsEl = document.getElementById("active-actions") as HTMLElement;
   const transcriptListEl = document.getElementById("transcript-list") as HTMLElement;
 
   const exportMd = document.getElementById("export-md") as HTMLAnchorElement;
   const exportSrt = document.getElementById("export-srt") as HTMLAnchorElement;
   const exportVtt = document.getElementById("export-vtt") as HTMLAnchorElement;
   const exportJson = document.getElementById("export-json") as HTMLAnchorElement;
+  const transcribeActiveBtn = document.getElementById("transcribe-active-btn") as HTMLButtonElement;
 
   let currentSegments: Segment[] = [];
   let activePlayer: HTMLMediaElement | null = null;
+  let activeMediaId = "";
 
   function fmtClock(sec: number): string {
     const total = Math.max(0, Math.floor(sec));
@@ -151,14 +196,92 @@
     });
   }
 
+  function seekTo(sec: number) {
+    highlightActiveSegment(sec + 0.01);
+    if (activePlayer) {
+      activePlayer.currentTime = sec;
+      void activePlayer.play();
+    }
+  }
+
+  function renderAISummary(summaryRaw?: string) {
+    chaptersEl.innerHTML = "";
+    conceptsEl.innerHTML = "";
+    actionsEl.innerHTML = "";
+    chaptersEl.hidden = true;
+    conceptsEl.hidden = true;
+    actionsEl.hidden = true;
+
+    if (!summaryRaw) {
+      summaryBox.hidden = true;
+      return;
+    }
+
+    try {
+      const parsed = JSON.parse(summaryRaw) as {
+        executive_summary?: string;
+        chapters?: Array<{ title: string; start_sec: number }>;
+        key_concepts?: string[];
+        action_items?: string[];
+      };
+      let hasAny = false;
+      if (parsed.executive_summary) {
+        summaryText.textContent = parsed.executive_summary;
+        hasAny = true;
+      } else {
+        summaryText.textContent = "";
+      }
+
+      if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
+        chaptersEl.hidden = false;
+        hasAny = true;
+        for (const ch of parsed.chapters) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chapter-chip mono";
+          btn.textContent = `[${fmtClock(ch.start_sec)}] ${ch.title}`;
+          btn.addEventListener("click", () => seekTo(ch.start_sec));
+          chaptersEl.appendChild(btn);
+        }
+      }
+
+      if (Array.isArray(parsed.key_concepts) && parsed.key_concepts.length > 0) {
+        conceptsEl.hidden = false;
+        hasAny = true;
+        for (const concept of parsed.key_concepts) {
+          const span = document.createElement("span");
+          span.className = "concept-tag mono";
+          span.textContent = concept;
+          conceptsEl.appendChild(span);
+        }
+      }
+
+      if (Array.isArray(parsed.action_items) && parsed.action_items.length > 0) {
+        actionsEl.hidden = false;
+        hasAny = true;
+        for (const act of parsed.action_items) {
+          const li = document.createElement("li");
+          li.textContent = act;
+          actionsEl.appendChild(li);
+        }
+      }
+
+      summaryBox.hidden = !hasAny;
+    } catch {
+      summaryBox.hidden = true;
+    }
+  }
+
   function bindPlayerEvents(player: HTMLMediaElement) {
     player.ontimeupdate = () => highlightActiveSegment(player.currentTime);
   }
 
   function renderMediaDetail(item: MediaItem, segments: Segment[], seekToSec?: number, isDemo = false) {
     playerPanel.hidden = false;
+    activeMediaId = item.id;
     activeStatusEl.textContent = `${item.status.toUpperCase()}${item.language ? ` · ${item.language.toUpperCase()}` : ""}`;
     activeTitleEl.textContent = item.title;
+    transcribeActiveBtn.hidden = isDemo || segments.length > 0;
 
     const ext = (item.filename || item.source || "").toLowerCase();
     const isVideo = ext.endsWith(".mp4") || ext.endsWith(".mkv");
@@ -189,21 +312,7 @@
     exportVtt.href = isDemo ? "#demo" : `${baseExport}?format=vtt`;
     exportJson.href = isDemo ? "#demo" : `${baseExport}?format=json`;
 
-    if (item.summary_json) {
-      try {
-        const parsed = JSON.parse(item.summary_json) as { executive_summary?: string };
-        if (parsed.executive_summary) {
-          summaryText.textContent = parsed.executive_summary;
-          summaryBox.hidden = false;
-        } else {
-          summaryBox.hidden = true;
-        }
-      } catch {
-        summaryBox.hidden = true;
-      }
-    } else {
-      summaryBox.hidden = true;
-    }
+    renderAISummary(item.summary_json);
 
     currentSegments = segments;
     transcriptListEl.innerHTML = "";
@@ -220,13 +329,7 @@
       btn.dataset.end = String(seg.end_sec);
       btn.innerHTML = `<span class="seg-time mono">[${fmtClock(seg.start_sec)}]</span><span class="seg-text"></span>`;
       (btn.querySelector(".seg-text") as HTMLElement).textContent = seg.text;
-      btn.addEventListener("click", () => {
-        highlightActiveSegment(seg.start_sec + 0.01);
-        if (activePlayer) {
-          activePlayer.currentTime = seg.start_sec;
-          void activePlayer.play();
-        }
-      });
+      btn.addEventListener("click", () => seekTo(seg.start_sec));
       transcriptListEl.appendChild(btn);
     }
 
@@ -245,9 +348,30 @@
     renderMediaDetail(data.media, data.segments ?? [], seekToSec);
   }
 
+  async function loadHealth() {
+    try {
+      const res = await fetch("/health");
+      if (!res.ok) throw new Error();
+      const data = (await res.json()) as { status: string; deps: Record<string, boolean> };
+      const okDeps = Object.entries(data.deps)
+        .filter(([, v]) => v)
+        .map(([k]) => k)
+        .join(" · ");
+      healthPill.textContent = `${data.status.toUpperCase()}${okDeps ? ` · ${okDeps}` : ""}`;
+      healthPill.dataset.status = data.status;
+    } catch {
+      healthPill.textContent = "API OFFLINE";
+      healthPill.dataset.status = "offline";
+    }
+  }
+
   async function loadLibrary() {
     try {
-      const res = await fetch("/api/media?limit=12");
+      const qs = new URLSearchParams({ limit: "12" });
+      if (statusFilter.value) {
+        qs.set("status", statusFilter.value);
+      }
+      const res = await fetch(`/api/media?${qs.toString()}`);
       if (!res.ok) throw new Error("API no disponible");
       const data = (await res.json()) as { items: MediaItem[] };
       libraryListEl.innerHTML = "";
@@ -279,6 +403,7 @@
     try {
       const form = new FormData();
       form.append("file", file);
+      if (langSelect.value) form.append("language", langSelect.value);
       const upRes = await fetch("/api/upload", { method: "POST", body: form });
       const upData = (await upRes.json()) as MediaItem & { error?: string };
       if (!upRes.ok) throw new Error(upData.error || "Error al subir");
@@ -287,7 +412,11 @@
       const procRes = await fetch(`/api/media/${encodeURIComponent(upData.id)}/process`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enable_ai: enableAICheckbox.checked }),
+        body: JSON.stringify({
+          model: modelSelect.value,
+          language: langSelect.value,
+          enable_ai: enableAICheckbox.checked,
+        }),
       });
       if (!procRes.ok) throw new Error("Error al iniciar transcripción");
 
@@ -339,6 +468,43 @@
   });
 
   refreshLibraryBtn.addEventListener("click", () => void loadLibrary());
+  statusFilter.addEventListener("change", () => void loadLibrary());
+  window.addEventListener("kasete:media-updated", () => void loadLibrary());
+
+  transcribeActiveBtn.addEventListener("click", async () => {
+    if (!activeMediaId) return;
+    transcribeActiveBtn.disabled = true;
+    transcribeActiveBtn.textContent = "Transcribiendo...";
+    try {
+      const procRes = await fetch(`/api/media/${encodeURIComponent(activeMediaId)}/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: modelSelect.value,
+          language: langSelect.value,
+          enable_ai: enableAICheckbox.checked,
+        }),
+      });
+      if (!procRes.ok) throw new Error("Error al iniciar transcripción");
+
+      const poll = window.setInterval(async () => {
+        const detailRes = await fetch(`/api/media/${encodeURIComponent(activeMediaId)}`);
+        if (!detailRes.ok) return;
+        const detail = (await detailRes.json()) as { media: MediaItem; segments: Segment[] };
+        activeStatusEl.textContent = detail.media.status.toUpperCase();
+        if (detail.media.status === "ready" || detail.media.status === "error") {
+          window.clearInterval(poll);
+          transcribeActiveBtn.disabled = false;
+          transcribeActiveBtn.textContent = "Transcribir ahora";
+          await loadLibrary();
+          renderMediaDetail(detail.media, detail.segments ?? []);
+        }
+      }, 2000);
+    } catch {
+      transcribeActiveBtn.disabled = false;
+      transcribeActiveBtn.textContent = "Transcribir ahora";
+    }
+  });
 
   if (new URLSearchParams(window.location.search).get("demo") === "1") {
     const demoItem: MediaItem = {
@@ -348,7 +514,14 @@
       status: "ready",
       language: "es",
       summary_json: JSON.stringify({
-        executive_summary: "Modo demo offline: haz clic en cualquier frase de la transcripción para ver el resaltado sincronizado.",
+        executive_summary: "Modo demo offline: haz clic en cualquier frase o capítulo para ver el resaltado sincronizado.",
+        chapters: [
+          { title: "Introducción Local-First", start_sec: 0 },
+          { title: "Sin LLM obligatorio", start_sec: 4 },
+          { title: "Búsqueda SQLite FTS5", start_sec: 9 },
+        ],
+        key_concepts: ["local-first", "faster-whisper", "SQLite FTS5", "MCP"],
+        action_items: ["Probar subida local con make dev", "Conectar servidor MCP en docs/mcp-agent-config.json"],
       }),
     };
     const demoSegments: Segment[] = [
@@ -356,9 +529,11 @@
       { start_sec: 4, end_sec: 9, text: "El flujo base funciona al 100% sin Ollama ni nube." },
       { start_sec: 9, end_sec: 15, text: "SQLite FTS5 permite buscar frases exactas al instante." },
     ];
+    healthPill.textContent = "DEMO · OFFLINE";
     libraryListEl.innerHTML = `<span class="lib-chip">Demo Local-First (ready)</span>`;
     renderMediaDetail(demoItem, demoSegments, 4, true);
   } else {
+    void loadHealth();
     void loadLibrary();
   }
 </script>
@@ -548,5 +723,79 @@
     margin: 0;
     font-size: 12px;
     color: var(--muted);
+  }
+
+  .head-actions,
+  .library-head,
+  .options-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .health-pill {
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--muted);
+  }
+
+  .health-pill[data-status="ok"] {
+    color: var(--ok);
+    border-color: var(--ok);
+  }
+
+  .field-inline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .field-inline select,
+  .filter-select {
+    padding: 5px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12px;
+  }
+
+  .ai-chapters,
+  .ai-concepts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .chapter-chip {
+    padding: 4px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .concept-tag {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .ai-actions {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
   }
 </style>

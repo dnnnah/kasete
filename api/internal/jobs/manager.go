@@ -54,9 +54,17 @@ type Manager struct {
 	ttl         time.Duration
 	sem         chan struct{}
 
-	mu   sync.RWMutex
-	jobs map[string]*Job
-	subs map[string]map[chan Job]struct{}
+	mu      sync.RWMutex
+	jobs    map[string]*Job
+	subs    map[string]map[chan Job]struct{}
+	onReady func(Job)
+}
+
+// SetOnReady registers an optional callback invoked when a download completes.
+func (m *Manager) SetOnReady(fn func(Job)) {
+	m.mu.Lock()
+	m.onReady = fn
+	m.mu.Unlock()
 }
 
 // NewManager creates a download job manager.
@@ -301,6 +309,15 @@ func (m *Manager) runJob(id string) {
 		j.FilePath = filePath
 		j.Filename = filename
 	})
+
+	m.mu.RLock()
+	onReady := m.onReady
+	m.mu.RUnlock()
+	if onReady != nil {
+		if completed, ok := m.Get(id); ok {
+			onReady(completed)
+		}
+	}
 }
 
 func (m *Manager) failJob(id, errMsg string) {
