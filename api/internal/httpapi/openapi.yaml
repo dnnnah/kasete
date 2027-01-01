@@ -1,0 +1,220 @@
+openapi: 3.1.0
+info:
+  title: Kasete API
+  version: 0.1.0
+  description: >
+    API local-first para descarga de audio/video con progreso en tiempo real (SSE)
+    y base para análisis multimedia.
+servers:
+  - url: http://localhost:8080
+    description: Servidor local por defecto
+paths:
+  /health:
+    get:
+      summary: Estado del servicio (alias estándar)
+      operationId: getHealth
+      responses:
+        "200":
+          description: Estado operativo y disponibilidad de dependencias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/health:
+    get:
+      summary: Estado del servicio
+      operationId: getApiHealth
+      responses:
+        "200":
+          description: Estado operativo y disponibilidad de dependencias
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/info:
+    post:
+      summary: Obtiene metadatos y presets disponibles de una URL soportada
+      operationId: postMediaInfo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InfoRequest"
+      responses:
+        "200":
+          description: Metadatos del recurso multimedia
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaInfo"
+        "400":
+          description: JSON inválido o URL no soportada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Error al extraer información con yt-dlp
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/download:
+    post:
+      summary: Crea un job de descarga en cola
+      operationId: postDownload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DownloadRequest"
+      responses:
+        "202":
+          description: Job encolado exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "400":
+          description: Parámetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/progress/{id}:
+    get:
+      summary: Stream SSE con el progreso del job en tiempo real
+      operationId: getJobProgress
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stream Server-Sent Events (text/event-stream)
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "404":
+          description: Job no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/file/{id}:
+    get:
+      summary: Descarga el archivo generado por un job completado
+      operationId: getJobFile
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Archivo multimedia resultante
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Job no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: El archivo aún no está listo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, deps, uptime_seconds]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        uptime_seconds:
+          type: integer
+          minimum: 0
+        deps:
+          type: object
+          required: [yt_dlp, ffmpeg]
+          properties:
+            yt_dlp:
+              type: boolean
+            ffmpeg:
+              type: boolean
+    InfoRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+    DownloadRequest:
+      type: object
+      required: [url, preset]
+      properties:
+        url:
+          type: string
+          format: uri
+        preset:
+          type: string
+          enum: [best, 1080p, 720p, 480p, mp3_320, mp3_192, m4a, thumb]
+    MediaInfo:
+      type: object
+      required: [title, platform, url]
+      properties:
+        title:
+          type: string
+        platform:
+          type: string
+        url:
+          type: string
+        duration:
+          type: number
+        thumbnail:
+          type: string
+    Job:
+      type: object
+      required: [id, url, platform, preset, status, progress]
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+        platform:
+          type: string
+        preset:
+          type: string
+        status:
+          type: string
+          enum: [queued, downloading, processing, ready, error]
+        progress:
+          type: number
+        speed:
+          type: string
+        eta:
+          type: string
+        filename:
+          type: string
+        error:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,30 +16,38 @@ import (
 	"github.com/dnnnah/kasete/api/internal/media"
 )
 
+//go:embed openapi.yaml
+var openAPISpec []byte
+
 // Server wires HTTP routes and middleware for kasete.
 type Server struct {
-	cfg     config.Config
-	manager *jobs.Manager
-	mux     *http.ServeMux
+	cfg       config.Config
+	manager   *jobs.Manager
+	mux       *http.ServeMux
+	startedAt time.Time
 }
 
 // NewServer constructs a configured HTTP server handler.
 func NewServer(cfg config.Config, manager *jobs.Manager) *Server {
 	s := &Server{
-		cfg:     cfg,
-		manager: manager,
-		mux:     http.NewServeMux(),
+		cfg:       cfg,
+		manager:   manager,
+		mux:       http.NewServeMux(),
+		startedAt: time.Now(),
 	}
 	s.routes()
 	return s
 }
 
 func (s *Server) Handler() http.Handler {
-	return s.withCORS(s.mux)
+	return s.withRequestLog(s.withCORS(s.mux))
 }
 
 func (s *Server) routes() {
+	s.mux.HandleFunc("GET /health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
+	s.mux.HandleFunc("GET /api/openapi.yaml", s.handleOpenAPI)
+	s.mux.HandleFunc("GET /api/docs", s.handleDocs)
 	s.mux.HandleFunc("POST /api/info", s.handleInfo)
 	s.mux.HandleFunc("POST /api/download", s.handleDownload)
 	s.mux.HandleFunc("GET /api/progress/{id}", s.handleProgress)
@@ -66,12 +76,40 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status": status,
+		"status":         status,
+		"uptime_seconds": int(time.Since(s.startedAt).Seconds()),
 		"deps": map[string]bool{
 			"yt_dlp": ytdlpOK,
 			"ffmpeg": ffmpegOK,
 		},
 	})
+}
+
+func (s *Server) handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(openAPISpec)
+}
+
+func (s *Server) handleDocs(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = fmt.Fprint(w, `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kasete API — Swagger UI</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    window.ui = SwaggerUIBundle({ url: "/api/openapi.yaml", dom_id: "#swagger-ui" });
+  </script>
+</body>
+</html>`)
 }
 
 type infoRequest struct {
@@ -185,6 +223,36 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	safeName := strings.ReplaceAll(filepath.Base(job.Filename), `"`, "")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, safeName))
 	http.ServeFile(w, r, job.FilePath)
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (s *Server) withRequestLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		slog.Info("http_request",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", rec.status,
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
+	})
 }
 
 func (s *Server) withCORS(next http.Handler) http.Handler {

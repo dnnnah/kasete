@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,10 +16,16 @@ import (
 )
 
 func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
+	slog.SetDefault(logger)
+
 	cfg := config.Load()
 
 	if err := os.MkdirAll(cfg.TempDir, 0o755); err != nil {
-		log.Fatalf("failed to create temp dir %s: %v", cfg.TempDir, err)
+		slog.Error("failed to create temp dir", "temp_dir", cfg.TempDir, "error", err)
+		os.Exit(1)
 	}
 
 	rootCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -36,9 +42,10 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("kasete API listening on :%s", cfg.Port)
+		slog.Info("kasete API listening", "port", cfg.Port, "max_concurrent_jobs", cfg.MaxConcurrentJobs)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("server error: %v", err)
+			slog.Error("server error", "error", err)
+			os.Exit(1)
 		}
 	}()
 
@@ -47,6 +54,6 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := httpServer.Shutdown(ctx); err != nil {
-		log.Printf("graceful shutdown error: %v", err)
+		slog.Error("graceful shutdown error", "error", err)
 	}
 }
