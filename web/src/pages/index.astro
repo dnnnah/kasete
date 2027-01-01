@@ -492,6 +492,7 @@ import MediaAnalyzer from "../components/MediaAnalyzer.astro";
           const fileUrl = `/api/file/${snap.id}`;
           manualSaveLink.href = fileUrl;
           manualSaveLink.hidden = false;
+          window.dispatchEvent(new CustomEvent("kasete:media-updated"));
 
           const trigger = document.createElement("a");
           trigger.href = fileUrl;

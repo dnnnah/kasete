@@ -16,6 +16,10 @@ describe("kasete web build", () => {
     expect(html).toContain("Extra");
     expect(html).toContain("media-analyzer");
     expect(html).toContain("synced-player-panel");
+    expect(html).toContain("whisper-model-select");
+    expect(html).toContain("whisper-lang-select");
+    expect(html).toContain("library-status-filter");
+    expect(html).toContain("api-health-pill");
     expect(html).not.toContain('id="paste-btn"');
   });
 });
