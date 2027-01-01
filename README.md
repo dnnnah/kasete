@@ -4,6 +4,8 @@
 
 ![Vista previa de kasete](docs/preview.png)
 
+![Demo de flujo completo en kasete](docs/demo.gif)
+
 > **Principio clave ([ADR-0001](docs/adr/0001-local-first-no-llm-required.md)):** Todo el flujo base (**descarga + subida local + transcripción + búsqueda FTS5 + reproductor sincronizado + exportación**) funciona al **100% sin Ollama ni LLM**. La capa de IA es completamente opcional.
 
 ---
