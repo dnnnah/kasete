@@ -1,6 +1,6 @@
 # ADR-0002: API en Go + Worker en Python + SQLite FTS5
 
-- **Estado:** Propuesto / En adopción incremental
+- **Estado:** Reemplazado por [ADR-0004](0004-go-native-worker-whisper-cpp.md)
 - **Fecha:** 2027-01-01
 
 ## Contexto
