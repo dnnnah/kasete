@@ -7,15 +7,106 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
+  build-binaries:
+    name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goos: darwin
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: linux
+            goarch: amd64
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Build Astro frontend and embed assets
+        run: |
+          cd web
+          bun install --frozen-lockfile
+          ASTRO_TELEMETRY_DISABLED=1 bun run build
+          rm -rf ../api/internal/webassets/dist/*
+          cp -R dist/. ../api/internal/webassets/dist/
+
+      - name: Build Go binary
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          mkdir -p dist
+          cd api
+          go build -ldflags="-s -w" -o ../dist/kasete ./cmd/server
+          cd ../dist
+          tar -czf kasete-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz kasete ../README.md ../LICENSE
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kasete-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/kasete-*.tar.gz
+
+  docker-ghcr:
+    name: Publish Docker (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        variant: [lite, full]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ${{ matrix.variant }}
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ matrix.variant }}
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}-${{ matrix.variant }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   release:
     name: Create GitHub Release
+    needs: [build-binaries, docker-ghcr]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd release-assets
+          sha256sum *.tar.gz > checksums.txt
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
+          files: |
+            release-assets/*.tar.gz
+            release-assets/checksums.txt
           generate_release_notes: true

@@ -17,6 +17,7 @@ import Layout from "../layouts/Layout.astro";
       <div class="health-grid" id="health-grid">
         <span class="muted mono">Consultando /api/health...</span>
       </div>
+      <div class="runtime-tools" id="runtime-tools"></div>
     </section>
 
     <section class="panel" aria-label="Documentación OpenAPI">
@@ -65,6 +66,7 @@ import Layout from "../layouts/Layout.astro";
 
 <script>
   const healthGrid = document.getElementById("health-grid") as HTMLElement;
+  const runtimeToolsEl = document.getElementById("runtime-tools") as HTMLElement;
   const refreshBtn = document.getElementById("refresh-health-btn") as HTMLButtonElement;
   const codeEl = document.getElementById("mcp-config-code") as HTMLElement;
   const copyBtn = document.getElementById("copy-mcp-btn") as HTMLButtonElement;
@@ -140,8 +142,17 @@ import Layout from "../layouts/Layout.astro";
         status: string;
         uptime_seconds: number;
         deps: Record<string, boolean>;
+        tools?: Array<{
+          name: string;
+          ok: boolean;
+          required: boolean;
+          version?: string;
+          path?: string;
+          hint: string;
+        }>;
       };
       healthGrid.innerHTML = "";
+      runtimeToolsEl.innerHTML = "";
 
       const summary = document.createElement("div");
       summary.className = "dep-badge mono";
@@ -156,8 +167,24 @@ import Layout from "../layouts/Layout.astro";
         badge.textContent = `${name}: ${ok ? "OK" : "NO"}`;
         healthGrid.appendChild(badge);
       }
+
+      for (const tool of data.tools ?? []) {
+        const card = document.createElement("div");
+        card.className = "tool-item";
+        const head = document.createElement("div");
+        head.className = "tool-head mono";
+        const stateLabel = tool.ok ? "OK" : tool.required ? "FALTA" : "OPCIONAL";
+        head.innerHTML = `<strong>${tool.name}</strong><span>${stateLabel}${tool.version ? ` · ${tool.version}` : ""}</span>`;
+        const hint = document.createElement("code");
+        hint.className = "tool-hint mono";
+        hint.textContent = tool.hint;
+        card.appendChild(head);
+        card.appendChild(hint);
+        runtimeToolsEl.appendChild(card);
+      }
     } catch {
       healthGrid.innerHTML = `<span class="muted mono">No se pudo conectar con /api/health (asegúrate de correr make dev).</span>`;
+      runtimeToolsEl.innerHTML = "";
     }
   }
 
@@ -281,6 +308,25 @@ import Layout from "../layouts/Layout.astro";
 
   .tool-item span {
     color: var(--ink-muted);
+  }
+
+  .runtime-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 8px;
+  }
+
+  .tool-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .tool-hint {
+    font-size: 11px;
+    color: var(--ink-muted);
+    word-break: break-word;
   }
 
   .muted {
