@@ -66,7 +66,7 @@ func TestOpenAPIAndDocsContract(t *testing.T) {
 		"/health:", "/api/health:", "/api/info:", "/api/download:",
 		"/api/progress/{id}:", "/api/file/{id}:",
 		"/api/upload:", "/api/media:", "/api/media/{id}:",
-		"/api/media/{id}/process:", "/api/media/{id}/export:", "/api/search:",
+		"/api/media/{id}/process:", "/api/media/{id}/export:", "/api/media/{id}/stream:", "/api/search:",
 	} {
 		if !strings.Contains(rec.Body.String(), route) {
 			t.Fatalf("openapi.yaml missing documented route %s", route)

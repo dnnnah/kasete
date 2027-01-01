@@ -1,0 +1,552 @@
+---
+---
+
+<section class="analyzer-shell" id="media-analyzer" aria-label="Smart Media Analyzer">
+  <header class="analyzer-head">
+    <div>
+      <span class="mono analyzer-kicker">SMART MEDIA ANALYZER · LOCAL-FIRST</span>
+      <h2>Transcripción, Búsqueda FTS5 y Reproductor Sincronizado</h2>
+    </div>
+    <button type="button" class="btn-ghost mono" id="refresh-library-btn">
+      Actualizar biblioteca
+    </button>
+  </header>
+
+  <div class="analyzer-grid">
+    <form class="panel upload-panel" id="upload-form">
+      <label class="panel-label mono" for="local-file-input">1. SUBIR ARCHIVO LOCAL</label>
+      <input
+        id="local-file-input"
+        type="file"
+        accept=".mp4,.mkv,.mp3,.wav,.m4a"
+        required
+      />
+      <label class="ai-toggle">
+        <input type="checkbox" id="enable-ai-checkbox" />
+        <span>Activar análisis IA opcional (Ollama)</span>
+      </label>
+      <button type="submit" class="btn-primary" id="upload-btn">
+        Subir y transcribir
+      </button>
+      <p class="status-line mono" id="upload-status" aria-live="polite"></p>
+    </form>
+
+    <form class="panel search-panel" id="fts-search-form">
+      <label class="panel-label mono" for="fts-query-input">2. BÚSQUEDA FTS5 EN BIBLIOTECA</label>
+      <div class="search-row">
+        <input
+          id="fts-query-input"
+          type="search"
+          placeholder="Buscar palabra o frase en transcripciones..."
+          required
+        />
+        <button type="submit" class="btn-primary" id="fts-search-btn">Buscar</button>
+      </div>
+      <div class="search-hits" id="fts-hits" aria-live="polite"></div>
+    </form>
+  </div>
+
+  <div class="panel library-panel">
+    <span class="panel-label mono">BIBLIOTECA PROCESADA</span>
+    <div class="library-chips" id="library-list">
+      <span class="muted mono">Cargando biblioteca...</span>
+    </div>
+  </div>
+
+  <div class="panel player-panel" id="synced-player-panel" hidden>
+    <div class="player-top">
+      <div>
+        <span class="mono panel-label" id="active-media-status">READY</span>
+        <h3 id="active-media-title"></h3>
+      </div>
+      <div class="export-bar" role="group" aria-label="Exportar transcripción">
+        <a class="btn-export mono" id="export-md" href="#" download>Markdown</a>
+        <a class="btn-export mono" id="export-srt" href="#" download>.srt</a>
+        <a class="btn-export mono" id="export-vtt" href="#" download>.vtt</a>
+        <a class="btn-export mono" id="export-json" href="#" download>JSON</a>
+      </div>
+    </div>
+
+    <video id="synced-video" controls preload="metadata" hidden></video>
+    <audio id="synced-audio" controls preload="metadata" hidden></audio>
+
+    <div class="summary-box" id="active-summary-box" hidden>
+      <span class="mono panel-label">RESUMEN IA (OLLAMA)</span>
+      <p id="active-summary-text"></p>
+    </div>
+
+    <div class="transcript-list" id="transcript-list" role="region" aria-label="Segmentos de transcripción"></div>
+  </div>
+</section>
+
+<script>
+  interface MediaItem {
+    id: string;
+    title: string;
+    source: string;
+    status: string;
+    filename?: string;
+    language?: string;
+    summary_json?: string;
+  }
+
+  interface Segment {
+    start_sec: number;
+    end_sec: number;
+    text: string;
+  }
+
+  interface SearchHit {
+    media_id: string;
+    media_title: string;
+    start_sec: number;
+    end_sec: number;
+    text: string;
+  }
+
+  const uploadForm = document.getElementById("upload-form") as HTMLFormElement;
+  const fileInput = document.getElementById("local-file-input") as HTMLInputElement;
+  const enableAICheckbox = document.getElementById("enable-ai-checkbox") as HTMLInputElement;
+  const uploadBtn = document.getElementById("upload-btn") as HTMLButtonElement;
+  const uploadStatus = document.getElementById("upload-status") as HTMLElement;
+
+  const searchForm = document.getElementById("fts-search-form") as HTMLFormElement;
+  const searchInput = document.getElementById("fts-query-input") as HTMLInputElement;
+  const searchHitsEl = document.getElementById("fts-hits") as HTMLElement;
+
+  const libraryListEl = document.getElementById("library-list") as HTMLElement;
+  const refreshLibraryBtn = document.getElementById("refresh-library-btn") as HTMLButtonElement;
+
+  const playerPanel = document.getElementById("synced-player-panel") as HTMLElement;
+  const activeStatusEl = document.getElementById("active-media-status") as HTMLElement;
+  const activeTitleEl = document.getElementById("active-media-title") as HTMLElement;
+  const videoEl = document.getElementById("synced-video") as HTMLVideoElement;
+  const audioEl = document.getElementById("synced-audio") as HTMLAudioElement;
+  const summaryBox = document.getElementById("active-summary-box") as HTMLElement;
+  const summaryText = document.getElementById("active-summary-text") as HTMLElement;
+  const transcriptListEl = document.getElementById("transcript-list") as HTMLElement;
+
+  const exportMd = document.getElementById("export-md") as HTMLAnchorElement;
+  const exportSrt = document.getElementById("export-srt") as HTMLAnchorElement;
+  const exportVtt = document.getElementById("export-vtt") as HTMLAnchorElement;
+  const exportJson = document.getElementById("export-json") as HTMLAnchorElement;
+
+  let currentSegments: Segment[] = [];
+  let activePlayer: HTMLMediaElement | null = null;
+
+  function fmtClock(sec: number): string {
+    const total = Math.max(0, Math.floor(sec));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function highlightActiveSegment(currentTime: number) {
+    const buttons = transcriptListEl.querySelectorAll<HTMLButtonElement>(".seg-btn");
+    buttons.forEach((btn) => {
+      const start = Number(btn.dataset.start ?? 0);
+      const end = Number(btn.dataset.end ?? 0);
+      const isActive = currentTime >= start && currentTime <= end;
+      btn.classList.toggle("active", isActive);
+    });
+  }
+
+  function bindPlayerEvents(player: HTMLMediaElement) {
+    player.ontimeupdate = () => highlightActiveSegment(player.currentTime);
+  }
+
+  function renderMediaDetail(item: MediaItem, segments: Segment[], seekToSec?: number, isDemo = false) {
+    playerPanel.hidden = false;
+    activeStatusEl.textContent = `${item.status.toUpperCase()}${item.language ? ` · ${item.language.toUpperCase()}` : ""}`;
+    activeTitleEl.textContent = item.title;
+
+    const ext = (item.filename || item.source || "").toLowerCase();
+    const isVideo = ext.endsWith(".mp4") || ext.endsWith(".mkv");
+
+    videoEl.pause();
+    audioEl.pause();
+    if (isDemo) {
+      videoEl.hidden = true;
+      audioEl.hidden = true;
+      activePlayer = null;
+    } else if (isVideo) {
+      audioEl.hidden = true;
+      videoEl.hidden = false;
+      videoEl.src = `/api/media/${encodeURIComponent(item.id)}/stream`;
+      activePlayer = videoEl;
+      bindPlayerEvents(videoEl);
+    } else {
+      videoEl.hidden = true;
+      audioEl.hidden = false;
+      audioEl.src = `/api/media/${encodeURIComponent(item.id)}/stream`;
+      activePlayer = audioEl;
+      bindPlayerEvents(audioEl);
+    }
+
+    const baseExport = `/api/media/${encodeURIComponent(item.id)}/export`;
+    exportMd.href = isDemo ? "#demo" : `${baseExport}?format=md`;
+    exportSrt.href = isDemo ? "#demo" : `${baseExport}?format=srt`;
+    exportVtt.href = isDemo ? "#demo" : `${baseExport}?format=vtt`;
+    exportJson.href = isDemo ? "#demo" : `${baseExport}?format=json`;
+
+    if (item.summary_json) {
+      try {
+        const parsed = JSON.parse(item.summary_json) as { executive_summary?: string };
+        if (parsed.executive_summary) {
+          summaryText.textContent = parsed.executive_summary;
+          summaryBox.hidden = false;
+        } else {
+          summaryBox.hidden = true;
+        }
+      } catch {
+        summaryBox.hidden = true;
+      }
+    } else {
+      summaryBox.hidden = true;
+    }
+
+    currentSegments = segments;
+    transcriptListEl.innerHTML = "";
+    if (segments.length === 0) {
+      transcriptListEl.innerHTML = `<p class="muted mono">Sin segmentos transcritos aún.</p>`;
+      return;
+    }
+
+    for (const seg of segments) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "seg-btn";
+      btn.dataset.start = String(seg.start_sec);
+      btn.dataset.end = String(seg.end_sec);
+      btn.innerHTML = `<span class="seg-time mono">[${fmtClock(seg.start_sec)}]</span><span class="seg-text"></span>`;
+      (btn.querySelector(".seg-text") as HTMLElement).textContent = seg.text;
+      btn.addEventListener("click", () => {
+        highlightActiveSegment(seg.start_sec + 0.01);
+        if (activePlayer) {
+          activePlayer.currentTime = seg.start_sec;
+          void activePlayer.play();
+        }
+      });
+      transcriptListEl.appendChild(btn);
+    }
+
+    if (typeof seekToSec === "number") {
+      highlightActiveSegment(seekToSec + 0.01);
+      if (activePlayer) {
+        activePlayer.currentTime = seekToSec;
+      }
+    }
+  }
+
+  async function loadMediaDetail(id: string, seekToSec?: number) {
+    const res = await fetch(`/api/media/${encodeURIComponent(id)}`);
+    if (!res.ok) return;
+    const data = (await res.json()) as { media: MediaItem; segments: Segment[] };
+    renderMediaDetail(data.media, data.segments ?? [], seekToSec);
+  }
+
+  async function loadLibrary() {
+    try {
+      const res = await fetch("/api/media?limit=12");
+      if (!res.ok) throw new Error("API no disponible");
+      const data = (await res.json()) as { items: MediaItem[] };
+      libraryListEl.innerHTML = "";
+      if (!data.items || data.items.length === 0) {
+        libraryListEl.innerHTML = `<span class="muted mono">Aún no hay archivos procesados.</span>`;
+        return;
+      }
+      for (const item of data.items) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "lib-chip";
+        chip.textContent = `${item.title} (${item.status})`;
+        chip.addEventListener("click", () => void loadMediaDetail(item.id));
+        libraryListEl.appendChild(chip);
+      }
+    } catch {
+      libraryListEl.innerHTML = `<span class="muted mono">Conecta la API Go (:8080) para ver tu biblioteca local.</span>`;
+    }
+  }
+
+  uploadForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const file = fileInput.files?.[0];
+    if (!file) return;
+
+    uploadBtn.disabled = true;
+    uploadStatus.textContent = "Subiendo archivo...";
+
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const upRes = await fetch("/api/upload", { method: "POST", body: form });
+      const upData = (await upRes.json()) as MediaItem & { error?: string };
+      if (!upRes.ok) throw new Error(upData.error || "Error al subir");
+
+      uploadStatus.textContent = "Transcribiendo con worker local...";
+      const procRes = await fetch(`/api/media/${encodeURIComponent(upData.id)}/process`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enable_ai: enableAICheckbox.checked }),
+      });
+      if (!procRes.ok) throw new Error("Error al iniciar transcripción");
+
+      const poll = window.setInterval(async () => {
+        const detailRes = await fetch(`/api/media/${encodeURIComponent(upData.id)}`);
+        if (!detailRes.ok) return;
+        const detail = (await detailRes.json()) as { media: MediaItem; segments: Segment[] };
+        uploadStatus.textContent = `Estado: ${detail.media.status}`;
+        if (detail.media.status === "ready" || detail.media.status === "error") {
+          window.clearInterval(poll);
+          uploadBtn.disabled = false;
+          await loadLibrary();
+          renderMediaDetail(detail.media, detail.segments ?? []);
+        }
+      }, 2000);
+    } catch (err) {
+      uploadBtn.disabled = false;
+      uploadStatus.textContent = err instanceof Error ? err.message : "Error inesperado";
+    }
+  });
+
+  searchForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = searchInput.value.trim();
+    if (!q) return;
+    searchHitsEl.innerHTML = `<span class="muted mono">Buscando...</span>`;
+
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const data = (await res.json()) as { hits: SearchHit[]; error?: string };
+      if (!res.ok) throw new Error(data.error || "Error en búsqueda");
+
+      searchHitsEl.innerHTML = "";
+      if (!data.hits || data.hits.length === 0) {
+        searchHitsEl.innerHTML = `<span class="muted mono">Sin coincidencias para "${q}".</span>`;
+        return;
+      }
+      for (const hit of data.hits) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "hit-btn";
+        btn.textContent = `[${fmtClock(hit.start_sec)}] ${hit.media_title}: ${hit.text}`;
+        btn.addEventListener("click", () => void loadMediaDetail(hit.media_id, hit.start_sec));
+        searchHitsEl.appendChild(btn);
+      }
+    } catch (err) {
+      searchHitsEl.textContent = err instanceof Error ? err.message : "Error en búsqueda";
+    }
+  });
+
+  refreshLibraryBtn.addEventListener("click", () => void loadLibrary());
+
+  if (new URLSearchParams(window.location.search).get("demo") === "1") {
+    const demoItem: MediaItem = {
+      id: "demo-1",
+      title: "Demo: Arquitectura Local-First con SQLite FTS5",
+      source: "demo.mp3",
+      status: "ready",
+      language: "es",
+      summary_json: JSON.stringify({
+        executive_summary: "Modo demo offline: haz clic en cualquier frase de la transcripción para ver el resaltado sincronizado.",
+      }),
+    };
+    const demoSegments: Segment[] = [
+      { start_sec: 0, end_sec: 4, text: "Bienvenidos a Kasete Smart Media Analyzer." },
+      { start_sec: 4, end_sec: 9, text: "El flujo base funciona al 100% sin Ollama ni nube." },
+      { start_sec: 9, end_sec: 15, text: "SQLite FTS5 permite buscar frases exactas al instante." },
+    ];
+    libraryListEl.innerHTML = `<span class="lib-chip">Demo Local-First (ready)</span>`;
+    renderMediaDetail(demoItem, demoSegments, 4, true);
+  } else {
+    void loadLibrary();
+  }
+</script>
+
+<style>
+  .analyzer-shell {
+    margin-top: 12px;
+    border-top: 1px solid var(--border);
+    padding-top: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .analyzer-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .analyzer-kicker {
+    display: block;
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.06em;
+    margin-bottom: 4px;
+  }
+
+  .analyzer-head h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+
+  .analyzer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .panel-label {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  .ai-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+
+  .search-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .search-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  .btn-primary {
+    padding: 9px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--ink);
+    color: var(--surface);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-ghost {
+    padding: 7px 11px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .library-chips,
+  .search-hits,
+  .export-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .lib-chip,
+  .hit-btn,
+  .btn-export {
+    padding: 6px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12px;
+    text-decoration: none;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .player-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .player-top h3 {
+    margin: 4px 0 0;
+    font-size: 16px;
+  }
+
+  video,
+  audio {
+    width: 100%;
+    border-radius: 8px;
+  }
+
+  .summary-box {
+    background: var(--bg);
+    border-left: 3px solid var(--accent);
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+
+  .summary-box p {
+    margin: 6px 0 0;
+  }
+
+  .transcript-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+
+  .seg-btn {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    text-align: left;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .seg-btn.active {
+    border-color: var(--accent);
+    background: var(--surface);
+  }
+
+  .seg-time {
+    color: var(--accent);
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .muted,
+  .status-line {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+</style>

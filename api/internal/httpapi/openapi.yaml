@@ -246,6 +246,23 @@ paths:
           description: Archivo exportado
         "400":
           description: Formato no soportado
+  /api/media/{id}/stream:
+    get:
+      summary: Reproduce el archivo multimedia con soporte de Range requests (seek)
+      operationId: streamMedia
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stream completo
+        "206":
+          description: Contenido parcial (Range)
+        "404":
+          description: Recurso o archivo no encontrado
   /api/search:
     get:
       summary: Búsqueda de texto completo (SQLite FTS5) en transcripciones

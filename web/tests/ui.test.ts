@@ -14,6 +14,8 @@ describe("kasete web build", () => {
     expect(html).toContain("Video");
     expect(html).toContain("Audio");
     expect(html).toContain("Extra");
+    expect(html).toContain("media-analyzer");
+    expect(html).toContain("synced-player-panel");
     expect(html).not.toContain('id="paste-btn"');
   });
 });

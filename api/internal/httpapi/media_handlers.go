@@ -324,6 +324,30 @@ func (s *Server) handleExportMedia(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) handleStreamMedia(w http.ResponseWriter, r *http.Request) {
+	if s.store == nil {
+		writeError(w, http.StatusServiceUnavailable, "almacenamiento SQLite no disponible")
+		return
+	}
+
+	id := r.PathValue("id")
+	item, ok, err := s.store.GetMedia(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "error al consultar recurso")
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, "recurso no encontrado")
+		return
+	}
+	if strings.TrimSpace(item.FilePath) == "" {
+		writeError(w, http.StatusNotFound, "archivo multimedia no disponible")
+		return
+	}
+
+	http.ServeFile(w, r, item.FilePath)
+}
+
 func newMediaID() string {
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
