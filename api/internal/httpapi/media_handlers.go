@@ -57,7 +57,10 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := newMediaID()
-	uploadDir := filepath.Join(s.cfg.TempDir, "uploads")
+	uploadDir := s.cfg.MediaDir
+	if uploadDir == "" {
+		uploadDir = filepath.Join(s.cfg.TempDir, "uploads")
+	}
 	if err := os.MkdirAll(uploadDir, 0o755); err != nil {
 		writeError(w, http.StatusInternalServerError, "no se pudo preparar directorio de subida")
 		return
@@ -227,7 +230,24 @@ func (s *Server) handleProcessMedia(w http.ResponseWriter, r *http.Request) {
 	}
 
 	go func(mediaItem store.MediaItem, opts worker.Options) {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		baseCtx := s.baseCtx
+		if baseCtx == nil {
+			baseCtx = context.Background()
+		}
+
+		select {
+		case s.transcribeSem <- struct{}{}:
+			defer func() { <-s.transcribeSem }()
+		case <-baseCtx.Done():
+			mediaItem.Status = "error"
+			mediaItem.Error = "transcripción cancelada por cierre del servidor"
+			saveCtx, saveCancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer saveCancel()
+			_ = s.store.UpsertMedia(saveCtx, mediaItem)
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(baseCtx, 30*time.Minute)
 		defer cancel()
 
 		res, err := worker.Run(ctx, opts)
@@ -235,7 +255,9 @@ func (s *Server) handleProcessMedia(w http.ResponseWriter, r *http.Request) {
 			slog.Error("worker_process_failed", "media_id", mediaItem.ID, "error", err)
 			mediaItem.Status = "error"
 			mediaItem.Error = err.Error()
-			_ = s.store.UpsertMedia(context.Background(), mediaItem)
+			saveCtx, saveCancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer saveCancel()
+			_ = s.store.UpsertMedia(saveCtx, mediaItem)
 			return
 		}
 
@@ -292,7 +314,7 @@ func (s *Server) handleExportMedia(w http.ResponseWriter, r *http.Request) {
 		format = "md"
 	}
 
-	baseName := strings.TrimSuffix(filepath.Base(item.Filename), filepath.Ext(item.Filename))
+	baseName := sanitizeHeaderFilename(strings.TrimSuffix(filepath.Base(item.Filename), filepath.Ext(item.Filename)))
 	if baseName == "" {
 		baseName = item.ID
 	}
@@ -370,7 +392,7 @@ func (s *Server) handleDeleteMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if item.SourceType == "upload" && item.FilePath != "" {
+	if (item.SourceType == "upload" || item.SourceType == "url") && item.FilePath != "" {
 		_ = os.Remove(item.FilePath)
 	}
 
@@ -383,4 +405,10 @@ func newMediaID() string {
 		return strconv.FormatInt(int64(os.Getpid()), 16)
 	}
 	return hex.EncodeToString(b[:])
+}
+
+// sanitizeHeaderFilename removes characters that could break or inject Content-Disposition headers.
+func sanitizeHeaderFilename(name string) string {
+	replacer := strings.NewReplacer(`"`, "", "\r", "", "\n", "", ";", "")
+	return strings.TrimSpace(replacer.Replace(name))
 }

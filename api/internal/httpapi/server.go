@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -22,24 +23,39 @@ var openAPISpec []byte
 
 // Server wires HTTP routes and middleware for kasete.
 type Server struct {
-	cfg       config.Config
-	manager   *jobs.Manager
-	store     *store.Store
-	mux       *http.ServeMux
-	startedAt time.Time
+	cfg           config.Config
+	manager       *jobs.Manager
+	store         *store.Store
+	mux           *http.ServeMux
+	startedAt     time.Time
+	transcribeSem chan struct{}
+	baseCtx       context.Context
 }
 
 // NewServer constructs a configured HTTP server handler.
 func NewServer(cfg config.Config, manager *jobs.Manager, mediaStore *store.Store) *Server {
+	maxTranscriptions := cfg.MaxConcurrentTranscriptions
+	if maxTranscriptions < 1 {
+		maxTranscriptions = 1
+	}
 	s := &Server{
-		cfg:       cfg,
-		manager:   manager,
-		store:     mediaStore,
-		mux:       http.NewServeMux(),
-		startedAt: time.Now(),
+		cfg:           cfg,
+		manager:       manager,
+		store:         mediaStore,
+		mux:           http.NewServeMux(),
+		startedAt:     time.Now(),
+		transcribeSem: make(chan struct{}, maxTranscriptions),
+		baseCtx:       context.Background(),
 	}
 	s.routes()
 	return s
+}
+
+// SetBaseContext sets the parent context for background worker tasks (e.g. shutdown signal).
+func (s *Server) SetBaseContext(ctx context.Context) {
+	if ctx != nil {
+		s.baseCtx = ctx
+	}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -241,7 +257,10 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	safeName := strings.ReplaceAll(filepath.Base(job.Filename), `"`, "")
+	safeName := sanitizeHeaderFilename(filepath.Base(job.Filename))
+	if safeName == "" {
+		safeName = job.ID
+	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, safeName))
 	http.ServeFile(w, r, job.FilePath)
 }

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	_ "modernc.org/sqlite"
 )
@@ -321,7 +322,7 @@ FROM transcript_segments WHERE media_id = ? ORDER BY start_sec ASC;
 
 // Search performs full-text search across transcript segments using FTS5.
 func (s *Store) Search(ctx context.Context, query string, mediaID string, limit int) ([]SearchHit, error) {
-	cleanQuery := strings.TrimSpace(query)
+	cleanQuery := sanitizeFTS5Query(query)
 	if cleanQuery == "" {
 		return []SearchHit{}, nil
 	}
@@ -357,4 +358,44 @@ WHERE transcript_fts MATCH ?`
 		hits = append(hits, h)
 	}
 	return hits, rows.Err()
+}
+
+// FailStaleTranscriptions marks any media records left in "transcribing" from a previous
+// server run as "error" so they do not stay stuck indefinitely after a restart.
+func (s *Store) FailStaleTranscriptions(ctx context.Context) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `
+UPDATE media_items
+SET status = 'error',
+    error = 'transcripción interrumpida por reinicio del servidor',
+    updated_at = CURRENT_TIMESTAMP
+WHERE status = 'transcribing';`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// sanitizeFTS5Query wraps each non-empty search token in double quotes after stripping
+// embedded quotes so FTS5 operators (-, :, *, OR, parentheses) cannot trigger syntax errors.
+func sanitizeFTS5Query(raw string) string {
+	fields := strings.Fields(raw)
+	if len(fields) == 0 {
+		return ""
+	}
+	tokens := make([]string, 0, len(fields))
+	for _, field := range fields {
+		cleaned := strings.ReplaceAll(field, `"`, "")
+		hasWordChar := false
+		for _, r := range cleaned {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				hasWordChar = true
+				break
+			}
+		}
+		if !hasWordChar {
+			continue
+		}
+		tokens = append(tokens, `"`+cleaned+`"`)
+	}
+	return strings.Join(tokens, " ")
 }
