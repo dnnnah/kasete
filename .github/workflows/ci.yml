@@ -25,15 +25,20 @@ jobs:
       - uses: actions/setup-go@v7
         if: steps.check_go.outputs.exists == 'true'
         with:
-          go-version: "1.23"
+          go-version: "1.26"
           cache-dependency-path: api/go.sum
 
-      - name: Run go vet and tests
+      - name: Run go vet, contract & race tests
         if: steps.check_go.outputs.exists == 'true'
         working-directory: api
         run: |
           go vet ./...
           go test -race -v ./...
+
+      - name: Go vulnerability scan (govulncheck)
+        if: steps.check_go.outputs.exists == 'true'
+        working-directory: api
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   web-build:
     name: Astro Web (build)
@@ -55,12 +60,19 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Install and build Astro
+      - name: Install, build, and test Astro (UI, contracts, axe-core)
         if: steps.check_web.outputs.exists == 'true'
         working-directory: web
         run: |
           bun install --frozen-lockfile
           ASTRO_TELEMETRY_DISABLED=1 bun run build
+          bun test
+
+      - name: Web dependency audit
+        if: steps.check_web.outputs.exists == 'true'
+        working-directory: web
+        continue-on-error: true
+        run: bun audit
 
   docker-build:
     name: Docker Build

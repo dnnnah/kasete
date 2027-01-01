@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "kasete": {
+      "command": "bun",
+      "args": ["run", "mcp/src/index.ts"],
+      "env": {
+        "KASETE_API_URL": "http://localhost:8080"
+      }
+    }
+  }
+}

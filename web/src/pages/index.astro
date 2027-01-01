@@ -523,6 +523,48 @@ import CassetteDeck from "../components/CassetteDeck.astro";
   });
 
   renderHistory();
+
+  if (new URLSearchParams(window.location.search).get("demo") === "1") {
+    const demoInfo: MediaInfo = {
+      url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      platform: "youtube",
+      title: "Demo Interactiva — Kasete Smart Media Deck",
+      author: "kasete-demo",
+      duration: 212,
+      thumbnail: "",
+      options: [
+        { id: "best", label: "Máxima calidad", description: "MP4 · Mejor video + audio", kind: "video", ext: "mp4", default: true },
+        { id: "1080p", label: "1080p HD", description: "MP4 · Full HD", kind: "video", ext: "mp4" },
+        { id: "mp3_320", label: "MP3 320 kbps", description: "Audio · Alta fidelidad", kind: "audio", ext: "mp3" },
+        { id: "m4a", label: "M4A AAC", description: "Audio · Nativo", kind: "audio", ext: "m4a" },
+        { id: "thumb", label: "Portada", description: "Imagen · Miniatura", kind: "image", ext: "jpg" },
+      ],
+    };
+    urlInput.value = demoInfo.url;
+    clearInputBtn.hidden = false;
+    currentInfo = demoInfo;
+    highlightPlatform("youtube");
+    tapeTitle.textContent = demoInfo.title;
+    statusText.textContent = `YOUTUBE · ${formatDuration(demoInfo.duration)}`;
+    previewPlatform.textContent = "YOUTUBE";
+    previewTitle.textContent = demoInfo.title;
+    previewAuthor.textContent = demoInfo.author;
+    previewDuration.textContent = formatDuration(demoInfo.duration);
+    previewThumb.hidden = true;
+    selectedPreset = "best";
+    setActiveKind("video");
+    previewCard.hidden = false;
+
+    const steps: Array<{ state: "downloading" | "processing" | "ready"; pct: number; msg: string; metrics?: string; delay: number }> = [
+      { state: "downloading", pct: 25, msg: "Modo demo · Descargando cinta...", metrics: "4.2 MiB/s · ETA 00:03", delay: 300 },
+      { state: "downloading", pct: 68, msg: "Modo demo · Transfiriendo bloques...", metrics: "5.1 MiB/s · ETA 00:01", delay: 900 },
+      { state: "processing", pct: 92, msg: "Modo demo · Mezclando pistas FFmpeg...", metrics: "FFmpeg", delay: 1500 },
+      { state: "ready", pct: 100, msg: "Demo completada · Cinta lista", metrics: "MP4 · 100%", delay: 2100 },
+    ];
+    for (const step of steps) {
+      window.setTimeout(() => setDeckState(step.state, step.pct, step.msg, step.metrics), step.delay);
+    }
+  }
 </script>
 
 <style>
