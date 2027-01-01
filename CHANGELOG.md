@@ -5,7 +5,22 @@ Todos los cambios notables de este proyecto se documentarán en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/),
 y este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
-## [Unreleased] - Candidato v0.2.0
+## [Unreleased]
+
+### Added
+- Conexión automática de descargas por URL completadas hacia SQLite (`Manager.SetOnReady`) + botón **Transcribir ahora** en la UI.
+- Soporte opcional en `Dockerfile` para copiar `worker/` e instalar `faster-whisper` con `--build-arg INSTALL_WHISPER=true`.
+- Actualización completa de `README.md` con arquitectura, MCP, variables de entorno, endpoints y benchmarks.
+
+## [0.3.0]
+
+### Added
+- Worker Python (`worker/`) con `FFmpeg` (`16kHz mono`), `faster-whisper` y análisis opcional con Ollama.
+- Exportación en Markdown, `.srt`, `.vtt` y JSON (`GET /api/media/{id}/export`).
+- Servidor MCP ejecutable en `mcp/` con las 6 tools documentadas.
+- Reproductor sincronizado (`MediaAnalyzer.astro`), búsqueda FTS5 en UI y streaming `Range` (`GET /api/media/{id}/stream`).
+
+## [0.2.0]
 
 ### Added
 - Persistencia local en SQLite (`modernc.org/sqlite`, compatible con `CGO_ENABLED=0`) y búsqueda de texto completo con `FTS5`.
