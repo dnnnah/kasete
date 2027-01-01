@@ -31,3 +31,7 @@ pnpm-debug.log*
 # Runtime downloads / temp
 downloads/
 tmp/
+
+# Python
+__pycache__/
+*.pyc
