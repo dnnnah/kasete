@@ -74,10 +74,22 @@ jobs:
         continue-on-error: true
         run: bun audit
 
+  worker-test:
+    name: Python Worker (unittest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run worker unit tests
+        working-directory: worker
+        run: python3 -m unittest discover -s tests -v
+
   docker-build:
     name: Docker Build
     runs-on: ubuntu-latest
-    needs: [api-test, web-build]
+    needs: [api-test, web-build, worker-test]
     steps:
       - uses: actions/checkout@v7
 
