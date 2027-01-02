@@ -95,6 +95,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          pattern: kasete-*
           path: release-assets
           merge-multiple: true
 
