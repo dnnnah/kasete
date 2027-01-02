@@ -2,8 +2,6 @@
 
 > Plataforma **local-first** para descargar, transcribir, buscar y analizar audio y video de forma privada, con streaming de progreso en tiempo real (**SSE**), búsqueda **SQLite FTS5**, **análisis de IA opcional (Ollama)** y un **servidor MCP** para agentes.
 
-![Vista previa de kasete](docs/preview.png)
-
 ![Demo de flujo completo en kasete](docs/demo.gif)
 
 > **Principio clave ([ADR-0001](docs/adr/0001-local-first-no-llm-required.md)):** Todo el flujo base (**descarga + subida local + transcripción + búsqueda FTS5 + reproductor sincronizado + exportación**) funciona al **100% sin Ollama ni LLM**. La capa de IA es completamente opcional.
@@ -15,7 +13,7 @@
 ### Opción 1: Docker (GHCR `:lite` y `:full`)
 
 - **`:lite`** (Alpine, liviana): descargas, biblioteca persistente, búsqueda FTS5 y exportación sin motor Whisper.
-- **`:full`** (`debian:bookworm-slim` + `whisper-cli`): incluye transcripción local con `whisper.cpp`.
+- **`:full`** (`debian:bookworm-slim` + `whisper-cli`): incluye transcripción local con `whisper.cpp` y el modelo `ggml-tiny.bin` pre-descargado (`WHISPER_MODEL=tiny` por defecto, pensado para caber en 512 MB de RAM como Render Free).
 
 ```bash
 # Modo :lite (por defecto)
@@ -123,7 +121,7 @@ Definición completa de las 6 herramientas en [docs/mcp-tools.json](docs/mcp-too
 | `JOB_TTL_MINUTES` | `20` | Tiempo antes de limpiar archivos temporales |
 | `ALLOWED_ORIGINS` | `http://localhost:4321,http://localhost:8080` | Orígenes permitidos para CORS |
 | `YTDLP_COOKIES_PATH` | *(vacío)* | Ruta opcional a `cookies.txt` |
-| `WHISPER_MODEL` | `base` | Modelo GGML de `whisper.cpp` (`base`, `small`, `medium`) |
+| `WHISPER_MODEL` | `base` *(en Docker `:full`: `tiny`)* | Modelo GGML de `whisper.cpp` (`tiny`, `base`, `small`, `medium`) |
 | `WHISPER_MODEL_PATH` | *(vacío)* | Ruta explícita a un archivo `ggml-*.bin` |
 | `WHISPER_MODELS_DIR` | *(auto)* | Carpeta donde buscar modelos `ggml-<modelo>.bin` |
 | `WHISPER_CLI_BIN` | *(auto)* | Ruta opcional al binario `whisper-cli` |

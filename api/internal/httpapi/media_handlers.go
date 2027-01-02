@@ -261,11 +261,14 @@ func (s *Server) handleProcessMedia(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if err := s.store.SaveSegments(context.Background(), mediaItem.ID, res.Segments); err != nil {
+		saveCtx, saveCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer saveCancel()
+
+		if err := s.store.SaveSegments(saveCtx, mediaItem.ID, res.Segments); err != nil {
 			slog.Error("save_segments_failed", "media_id", mediaItem.ID, "error", err)
 			mediaItem.Status = "error"
 			mediaItem.Error = err.Error()
-			_ = s.store.UpsertMedia(context.Background(), mediaItem)
+			_ = s.store.UpsertMedia(saveCtx, mediaItem)
 			return
 		}
 
@@ -275,7 +278,7 @@ func (s *Server) handleProcessMedia(w http.ResponseWriter, r *http.Request) {
 		mediaItem.SummaryJSON = res.SummaryJSON
 		mediaItem.Status = "ready"
 		mediaItem.Progress = 100
-		_ = s.store.UpsertMedia(context.Background(), mediaItem)
+		_ = s.store.UpsertMedia(saveCtx, mediaItem)
 	}(item, worker.Options{
 		InputPath: item.FilePath,
 		Model:     req.Model,
