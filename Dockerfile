@@ -22,6 +22,7 @@ RUN apk add --no-cache \
     curl \
     ffmpeg \
     nodejs \
+    python3 \
     tzdata && \
     curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && \
     chmod a+rx /usr/local/bin/yt-dlp && \
@@ -57,7 +58,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     make && \
     git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git /src/whisper.cpp && \
-    cmake -S /src/whisper.cpp -B /src/whisper.cpp/build -DBUILD_SHARED_LIBS=OFF && \
+    cmake -S /src/whisper.cpp -B /src/whisper.cpp/build -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF && \
     cmake --build /src/whisper.cpp/build --config Release -j"$(nproc)" --target whisper-cli && \
     cp /src/whisper.cpp/build/bin/whisper-cli /usr/local/bin/whisper-cli && \
     rm -rf /src/whisper.cpp /var/lib/apt/lists/*
@@ -69,6 +70,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ffmpeg \
     nodejs \
+    python3 \
     tzdata && \
     curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && \
     chmod a+rx /usr/local/bin/yt-dlp && \
